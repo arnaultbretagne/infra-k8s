@@ -9,8 +9,8 @@ metadata:
     config.kubernetes.io/local-config: "true"
 data:
   harness: claude-code
-  name: claude-code-acf1aeebc273
-  image: ghcr.io/arnaultbretagne/agora-harness-claude-code@sha256:acf1aeebc27327ab51ec2fe22b32b3a2a10c871bc6714bd6894cafb39aebb6a8
+  name: claude-code-b07afabf0b1f
+  image: ghcr.io/arnaultbretagne/agora-harness-claude-code@sha256:b07afabf0b1f8384afe9b5706baf2707740292c221227c7b3c570e1b04aedc67
   versions: claude-agent-acp 0.106.0, claude-code 2.1.322
-  source: arnaultbretagne/agora main 9c9c9dc
-  inputs: "d367698e8931c33c"
+  source: arnaultbretagne/agora main b578488
+  inputs: "58c9f6c2190a985a"

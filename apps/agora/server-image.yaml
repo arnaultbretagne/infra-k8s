@@ -8,5 +8,5 @@ metadata:
   annotations:
     config.kubernetes.io/local-config: "true"
 data:
-  source: arnaultbretagne/agora main 7ef3c3b
-  inputs: "de84d41828254ee6"
+  source: arnaultbretagne/agora main b578488
+  inputs: "2027120d66917eb0"
