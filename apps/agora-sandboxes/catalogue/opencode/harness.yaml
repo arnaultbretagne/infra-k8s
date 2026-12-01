@@ -11,8 +11,8 @@ metadata:
     config.kubernetes.io/local-config: "true"
 data:
   harness: opencode
-  name: opencode-df62010777d7
-  image: ghcr.io/arnaultbretagne/agora-harness-opencode@sha256:df62010777d7c95e199e6c1466251429b69d99a01ed0b78167be153441db8efb
+  name: opencode-ccb91aedeee4
+  image: ghcr.io/arnaultbretagne/agora-harness-opencode@sha256:ccb91aedeee49f627cb5bfd4fa95ecae1802d685c1c493149e77a3f9343499d4
   versions: opencode-linux-x64 1.19.5
-  source: arnaultbretagne/agora main 9c9c9dc
-  inputs: "08477652bbde0f23"
+  source: arnaultbretagne/agora main b578488
+  inputs: "67b2fa0893b898d3"

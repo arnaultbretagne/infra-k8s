@@ -11,8 +11,8 @@ metadata:
     config.kubernetes.io/local-config: "true"
 data:
   harness: codex
-  name: codex-23c224e49f25
-  image: ghcr.io/arnaultbretagne/agora-harness-codex@sha256:23c224e49f2535e806380c5d7a75f4a48c2d0d7d0fe62498270acfbcf12db94b
+  name: codex-271fb81796ab
+  image: ghcr.io/arnaultbretagne/agora-harness-codex@sha256:271fb81796abacd165e594d9f84d8670ce4a12890cfc49c1197fa099df5ca27a
   versions: codex 0.166.0, codex-acp 2.6.0
-  source: arnaultbretagne/agora main 9c9c9dc
-  inputs: "596a7f8ed0be0490"
+  source: arnaultbretagne/agora main b578488
+  inputs: "b2c3698c720a3a3f"
