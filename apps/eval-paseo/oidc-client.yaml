@@ -1,0 +1,39 @@
+# The OIDC client's secret, handed to the Pocket-ID reconciler (apps/pocket-id/oidc-reconciler,
+# spec.json client `eval-paseo`, `secret`; ADR 0022, amendment 2026-10-29), as
+# apps/agora-gateway/vault-refresher.yaml does: created empty by Flux, then never touched by it
+# again (IfNotPresent). The reconciler mints the secret in Pocket-ID and writes client_id,
+# client_secret and secret_id here; nobody bootstraps it. Emptying it rotates the secret (then
+# `kubectl -n eval-paseo rollout restart deploy/oauth2-proxy`: env is read at start only).
+apiVersion: v1
+kind: Secret
+metadata:
+  name: oauth2-proxy-client
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+type: Opaque
+data:
+  client_secret: ""
+---
+# The reconciler may read and write that one Secret, nothing else in this namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: oidc-reconciler-oauth2-proxy-client
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [oauth2-proxy-client]
+    verbs: [get, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: oidc-reconciler-oauth2-proxy-client
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: oidc-reconciler-oauth2-proxy-client
+subjects:
+  - kind: ServiceAccount
+    name: oidc-reconciler
+    namespace: pocket-id

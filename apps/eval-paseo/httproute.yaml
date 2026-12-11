@@ -1,0 +1,22 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: paseo
+spec:
+  parentRefs:
+    - name: bretagne-gateway
+      namespace: traefik
+      sectionName: https-paseo
+  hostnames:
+    - paseo.bretagne.dev
+  rules:
+    - filters:
+        # HSTS (S8). Conservative 1-day max-age, like every other route. No preload.
+        - type: ResponseHeaderModifier
+          responseHeaderModifier:
+            set:
+              - name: Strict-Transport-Security
+                value: "max-age=86400; includeSubDomains"
+      backendRefs:
+        - name: oauth2-proxy
+          port: 4180

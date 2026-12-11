@@ -1,0 +1,15 @@
+# The whole /home/paseo: daemon state (~/.paseo), cloned repos (~/workspace), the agent CLIs
+# (~/.local) and their logins (~/.claude, ~/.codex). No backup: an evaluation — repos live on their
+# remotes, logins are re-issuable. local-path does not enforce the size (docs/hosting-an-app.md §12):
+# the agent CLIs alone take ~0.7 GiB. Its directory is created 0777 by the provisioner, so uid 1000
+# writes it without a root chown initContainer (which PSS restricted would refuse anyway).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: paseo-home
+spec:
+  storageClassName: local-path
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 10Gi

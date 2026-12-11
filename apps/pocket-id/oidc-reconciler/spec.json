@@ -122,6 +122,14 @@
       "pkceEnabled": false
     },
     {
+      "_comment": "Paseo evaluation (apps/eval-paseo, paseo.bretagne.dev), a disposable micro-POC: gated via oauth2-proxy (ALLOWED_GROUPS=admin), coding agents run behind it. Its secret is owned by this reconciler, in eval-paseo/oauth2-proxy-client (`secret`; ADR 0022, amendment 2026-10-29); nobody bootstraps it. Remove this block with apps/eval-paseo when the evaluation ends.",
+      "name": "eval-paseo",
+      "secret": { "namespace": "eval-paseo", "name": "oauth2-proxy-client" },
+      "callbackURLs": ["https://paseo.bretagne.dev/oidc/callback"],
+      "allowedGroups": ["admin"],
+      "pkceEnabled": false
+    },
+    {
       "_comment": "MACHINE client for Agora's gateway on the previews (apps/agora-gateway, route `previews`; docs/specs/credentials.md on arnaultbretagne/agora, 'Previews'). The gateway presents its token to each preview's gateway gate (infrastructure/configs/previews), which names this id as its audience and client-<id> as its one identity (ConfigMap preview-gateway-identities). Used for client_credentials only. Restricted to no group (isGroupRestricted with none): no user may authorize it, so its device_code and refresh_token give nothing; no callbackURLs, so no authorization_code. Tokens live 15 minutes. Its secret is owned by this reconciler, in agora-gateway/previews-client (`secret`; ADR 0022, amendment 2026-10-29); nobody bootstraps it, and agora-gateway/previews-refresher mints its tokens.",
       "id": "f373fa14-edf1-435b-8949-537c02bb5d50",
       "name": "agora_gateway_previews",

@@ -1,0 +1,40 @@
+# Config-only provisioning (ADR 0015 amendment), like apps/code-server: the stock Paseo image does not
+# ship agent CLIs (upstream docs/docker.md tells you to build a child image as root). Instead this
+# idempotent bootstrap installs them user-space into the home PVC, as uid 1000, no root, then hands
+# over to the image's own entrypoint. Versions come from the Deployment's env: bumping one there
+# restarts the pod and reinstalls exactly that version; an unchanged version is never reinstalled.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: paseo-bootstrap
+data:
+  bootstrap.sh: |
+    #!/bin/bash
+    # Runs as paseo (1000) under tini. A failed install never blocks the daemon: it starts without
+    # that provider (Paseo shows it unavailable) and the next pod start tries again.
+    set -u
+    export PATH="$HOME/.local/bin:$PATH"
+    mkdir -p "$HOME/.local/bin" "$HOME/workspace"
+
+    install_cli() {  # <package> <wanted version> <installed version>
+      if [ "$3" = "$2" ]; then
+        echo "[bootstrap] $1@$2 already installed"
+        return 0
+      fi
+      echo "[bootstrap] installing $1@$2 (found: ${3:-none})"
+      # npm cache on the /tmp emptyDir, not the PVC; bounded so a hung registry cannot eat the
+      # startupProbe budget.
+      timeout 240 npm install --global --prefix "$HOME/.local" --cache /tmp/npm-cache \
+          --no-fund --no-audit --loglevel=warn "$1@$2" \
+        || echo "[bootstrap] WARNING: $1@$2 install failed; starting without it" >&2
+    }
+
+    install_cli @anthropic-ai/claude-code "$CLAUDE_CODE_VERSION" \
+      "$(claude --version 2>/dev/null | awk '{print $1}')"
+    install_cli @openai/codex "$CODEX_VERSION" \
+      "$(codex --version 2>/dev/null | awk '{print $2}')"
+    rm -rf /tmp/npm-cache
+
+    # Projects live on the PVC (the image's /workspace is on the read-only root filesystem).
+    cd "$HOME/workspace"
+    exec /usr/local/bin/paseo-docker-entrypoint
