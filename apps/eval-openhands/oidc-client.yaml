@@ -1,0 +1,38 @@
+# The Pocket-ID client `eval-openhands` (apps/pocket-id/oidc-reconciler/spec.json, `secret`; ADR 0022,
+# amendment 2026-10-29): created empty by Flux, then never touched by it again (IfNotPresent). The
+# reconciler writes client_id, client_secret and secret_id; emptying it rotates the secret. Nobody
+# bootstraps it by hand. Not named *secret(s).yaml on purpose: nothing in it to encrypt.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: oauth2-proxy-client
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+type: Opaque
+data:
+  client_id: ""
+  client_secret: ""
+---
+# The reconciler may read and write that one Secret, nothing else in this namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: oidc-reconciler-oauth2-proxy-client
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [oauth2-proxy-client]
+    verbs: [get, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: oidc-reconciler-oauth2-proxy-client
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: oidc-reconciler-oauth2-proxy-client
+subjects:
+  - kind: ServiceAccount
+    name: oidc-reconciler
+    namespace: pocket-id

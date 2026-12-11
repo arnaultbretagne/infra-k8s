@@ -1,0 +1,20 @@
+# OpenHands Agent Canvas — a disposable evaluation (micro-POC), weighed as a replacement for Agora.
+# Config-only (ADR 0015): the upstream all-in-one image, one PVC, an OIDC gate. Deliberately WITHOUT
+# a database (SQLite on the PVC), backups, monitors/alerts, preview entry, or any cluster RBAC for
+# the agent. To remove it: delete this folder, its line in apps/kustomization.yaml, its listener in
+# infrastructure/gateway/gateway.yaml and its client in apps/pocket-id/oidc-reconciler/spec.json —
+# Flux prunes the namespace and the PVC with it (local-path reclaimPolicy: Delete, data gone).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: eval-openhands
+resources:
+  - namespace.yaml
+  - limitrange.yaml
+  - secrets.yaml
+  - oidc-client.yaml
+  - pvc.yaml
+  - deployment.yaml
+  - service.yaml
+  - oauth2-proxy.yaml
+  - httproute.yaml
+  - networkpolicy.yaml

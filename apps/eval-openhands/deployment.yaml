@@ -1,0 +1,103 @@
+# OpenHands Agent Canvas, the upstream all-in-one image: agent-server (:18000), automation (:18001)
+# and a Node ingress (:8000) in one container, started by its own entrypoint under tini.
+#
+# The pod IS the boundary, like code-server: an agent runs shell commands in here. So — runc (no
+# Kata, the operator's choice for this evaluation), non-root 10001 (the image's `openhands` user),
+# no ServiceAccount token, no capabilities, and a CNP that denies all intra-cluster egress
+# (networkpolicy.yaml). The only way in is oauth2-proxy (Pocket-ID group `admin`).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: openhands
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate            # RWO PVC + SQLite: never two copies
+  selector:
+    matchLabels:
+      app: openhands
+  template:
+    metadata:
+      labels:
+        app: openhands
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      priorityClassName: bretagne-low     # an evaluation: shed first under memory pressure
+      # No fsGroup: local-path PVs are hostPath, where kubelet ignores it (docs/hosting-an-app.md §12).
+      # None is needed: the provisioner creates the volume 0777, and kubelet creates each subPath
+      # directory with its parent's mode, so 10001 writes without any root init container.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: openhands
+          image: ghcr.io/openhands/agent-canvas:1.53.0
+          ports:
+            - name: http
+              containerPort: 8000
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+            # Writable root on purpose: the agent installs and writes anywhere under its home and
+            # /tmp (uv, npm, Chromium, VS Code server), like code-server. Bounded by ephemeral-storage.
+            readOnlyRootFilesystem: false
+          env:
+            - name: HOME
+              value: /home/openhands
+            # Embed the session API key in the served HTML, so the UI asks for no key. Upstream gates
+            # this because a published Docker port may be reachable by anyone; here port 8000 is
+            # reachable only from oauth2-proxy (admin) and the node (networkpolicy.yaml), and the agent
+            # in this pod holds the key anyway. Remove to get the key entry screen back.
+            - name: AGENT_CANVAS_ALLOW_LAN_SESSION_KEY
+              value: "true"
+            # Agent-server telemetry kill switch (the image bakes a PostHog key).
+            - name: DO_NOT_TRACK
+              value: "1"
+          resources:
+            requests:
+              cpu: 50m                # interactive: the request-path floor (§4.3)
+              memory: 1Gi             # three runtimes idle (Python x2 + Node)
+              ephemeral-storage: 1Gi
+            limits:
+              memory: 4Gi             # upstream chart's limit: agent tools, Chromium, ACP CLIs
+              ephemeral-storage: 10Gi # the writable root (caches, /tmp): evicted, not the node's disk
+          # /alive goes through the Node ingress to the agent-server: both must answer.
+          startupProbe:
+            httpGet:
+              path: /alive
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60      # first boot: backends get up to 60 s each before the ingress starts
+          readinessProbe:
+            httpGet:
+              path: /alive
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /alive
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          volumeMounts:
+            - name: data
+              mountPath: /home/openhands/.openhands
+              subPath: openhands
+            - name: data
+              mountPath: /home/openhands/workspace
+              subPath: workspace
+            - name: data
+              mountPath: /projects
+              subPath: projects
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: openhands-data

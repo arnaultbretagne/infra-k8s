@@ -25,3 +25,5 @@ resources:
   - agent-vault
   - home-assistant
   - terminal
+  # OpenHands Agent Canvas (openhands.bretagne.dev, OIDC-gated): a disposable evaluation.
+  - eval-openhands
