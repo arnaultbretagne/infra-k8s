@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: eval-t3code
+spec:
+  selector:
+    app: eval-t3code
+  ports:
+    - port: 3773
+      targetPort: 3773

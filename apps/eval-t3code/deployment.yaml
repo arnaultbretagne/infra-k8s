@@ -1,0 +1,98 @@
+# T3 Code server. Agents (claude, codex) run in here with the person's logins, so the pod IS the
+# boundary (code-server's lesson, AR/0003): non-root, no ServiceAccount token, read-only root, and a
+# CNP that denies all intra-cluster egress (networkpolicy.yaml). runc, not Kata: the person's choice
+# for this evaluation, as for code-server.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: eval-t3code
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate          # RWO home PVC + one SQLite writer
+  selector:
+    matchLabels:
+      app: eval-t3code
+  template:
+    metadata:
+      labels:
+        app: eval-t3code
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      priorityClassName: bretagne-low   # an evaluation: the first to go under memory pressure
+      # T3 labels its environment with the hostname; a Deployment's would change on every rollout.
+      hostname: eval-t3code
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000                 # `node` in the image
+        runAsGroup: 1000
+        fsGroup: 1000                   # for the /tmp emptyDir (a no-op on local-path)
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: t3
+          # glibc (the T3 runtime refuses musl), with git, openssh-client, curl and procps.
+          image: node:24.24.0-bookworm
+          command: ["/bin/bash", "/etc/eval-t3code/bootstrap.sh"]
+          ports:
+            - name: http
+              containerPort: 3773
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          env:
+            - { name: HOME, value: /home/node }
+            - name: PATH
+              value: /home/node/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+            # Bump with the image's npm cache in mind: the bootstrap reinstalls on any mismatch.
+            - { name: T3_VERSION, value: "0.1.15" }
+            - { name: CLAUDE_CODE_VERSION, value: "2.1.341" }
+            - { name: CODEX_VERSION, value: "0.177.1" }
+            - { name: T3CODE_HOME, value: /home/node/.t3 }
+            # Asked for as the stable host id. t3 0.1.15 does not read it: its identity is
+            # ~/.t3/userdata/environment-id on the PVC, and its label the pod hostname (above).
+            - { name: T3CODE_HOST_ID, value: eval-t3code }
+            - { name: T3CODE_TELEMETRY_ENABLED, value: "false" }   # also off by policy.json
+          resources:
+            requests:
+              cpu: 50m           # interactive: the request-path floor (docs/hosting-an-app.md §4.3)
+              memory: 768Mi      # t3 serve alone: ~475 MiB RSS idle (measured, 0.1.15)
+            limits:
+              memory: 3Gi        # headroom for agent sessions, as code-server
+          # Every path answers 200 (the web app's fallback): probe the server's own descriptor,
+          # which upstream's `t3 pair` also probes.
+          startupProbe:
+            httpGet: { path: /.well-known/t3/environment, port: 3773 }
+            periodSeconds: 10
+            failureThreshold: 60   # first boot: npm installs + the ~180 MB T3 runtime download
+          readinessProbe:
+            httpGet: { path: /.well-known/t3/environment, port: 3773 }
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: { path: /.well-known/t3/environment, port: 3773 }
+            periodSeconds: 30
+            timeoutSeconds: 5
+          volumeMounts:
+            - { name: home, mountPath: /home/node }
+            - { name: tmp, mountPath: /tmp }
+            - { name: bootstrap, mountPath: /etc/eval-t3code, readOnly: true }
+            - { name: policy, mountPath: /etc/t3code, readOnly: true }
+      volumes:
+        - name: home
+          persistentVolumeClaim:
+            claimName: eval-t3code-home
+        - name: tmp
+          emptyDir:
+            sizeLimit: 2Gi
+        - name: bootstrap
+          configMap:
+            name: eval-t3code
+            items: [{ key: bootstrap.sh, path: bootstrap.sh }]
+        - name: policy
+          configMap:
+            name: eval-t3code
+            items: [{ key: policy.json, path: policy.json }]

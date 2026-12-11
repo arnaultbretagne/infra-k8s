@@ -29,3 +29,5 @@ resources:
   - eval-openhands
   # Paseo evaluation (paseo.bretagne.dev, OIDC-gated), a disposable micro-POC: runc, no DB, no backup.
   - eval-paseo
+  # T3 Code (t3.bretagne.dev, OIDC-gated): a disposable evaluation as a replacement for Agora.
+  - eval-t3code

@@ -1,0 +1,13 @@
+# T3 Code (pingdotgg/t3code), a disposable evaluation ("micro-POC"): is it a replacement for Agora?
+# Config-only, runc like code-server (the person's choice, not Kata), behind oauth2-proxy (admin).
+# Deliberately lean: no database, no backup, no monitors, no preview entry, no T3 Connect.
+# To remove it: delete this folder, its line in apps/kustomization.yaml, the `https-t3` listener in
+# infrastructure/gateway/gateway.yaml and the `eval-t3code` client in
+# apps/pocket-id/oidc-reconciler/spec.json, in one PR. Flux prunes the namespace and its PVC
+# (local-path reclaimPolicy Delete: the home goes with it).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: eval-t3code
+  labels:
+    pod-security.kubernetes.io/enforce: restricted

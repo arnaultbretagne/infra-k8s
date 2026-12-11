@@ -225,6 +225,23 @@ spec:
           selector:
             matchLabels:
               kubernetes.io/metadata.name: eval-paseo
+    # T3 Code (apps/eval-t3code), a disposable evaluation, behind oauth2-proxy (ALLOWED_GROUPS=admin).
+    # Routes from its own namespace only.
+    - name: https-t3
+      port: 8443
+      protocol: HTTPS
+      hostname: t3.bretagne.dev
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: bretagne-tls
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              kubernetes.io/metadata.name: eval-t3code
     # Previews (ADR 0017 v4 §7): pr-<n>-<app>.preview.bretagne.dev. Its own wildcard certificate
     # (gateway-shim issues it like bretagne-tls), and routes from preview-system only: every route
     # there is the preview template's, in front of an SSO gate; no PR can create one, and no other
