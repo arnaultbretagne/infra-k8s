@@ -1,0 +1,11 @@
+# No platform.bretagne.dev/profile label, like code-server: Paseo runs coding agents (shell, code
+# execution), which ADR 0024 classes `untrusted-compute` — and that profile's admission policy
+# (infrastructure/configs/policies/untrusted-compute-sandbox.yaml) requires Kata or gVisor. This
+# evaluation runs on runc by the operator's choice (same posture as apps/code-server); the boundary
+# is PSS restricted + no SA token + internet-only egress (networkpolicy.yaml).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: eval-paseo
+  labels:
+    pod-security.kubernetes.io/enforce: restricted

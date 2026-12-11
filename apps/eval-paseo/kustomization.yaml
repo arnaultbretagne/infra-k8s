@@ -1,0 +1,21 @@
+# Paseo (getpaseo/paseo) — a disposable evaluation (micro-POC) of a possible Agora replacement,
+# at paseo.bretagne.dev. Config-only: the stock image, a bootstrap ConfigMap, a home PVC.
+# Deliberately NOT here: CNPG database, R2 backups, restore-test, Prometheus monitors/alerts,
+# preview catalogue entry. To remove the evaluation: delete this folder, its line in
+# apps/kustomization.yaml, its listener in infrastructure/gateway/gateway.yaml and its client in
+# apps/pocket-id/oidc-reconciler/spec.json — Flux prunes the namespace and the PVC with it.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: eval-paseo
+resources:
+  - namespace.yaml
+  - limitrange.yaml
+  - secrets.yaml
+  - oidc-client.yaml
+  - pvc.yaml
+  - configmap.yaml
+  - deployment.yaml
+  - service.yaml
+  - oauth2-proxy.yaml
+  - httproute.yaml
+  - networkpolicy.yaml

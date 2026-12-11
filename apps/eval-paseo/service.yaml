@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: paseo
+spec:
+  selector:
+    app: paseo
+  ports:
+    - port: 6767
+      targetPort: 6767

@@ -1,0 +1,109 @@
+# Paseo daemon + its bundled web UI (ghcr.io/getpaseo/paseo, upstream docker/base/Dockerfile).
+# The pod IS the boundary (as apps/code-server): coding agents run in here, so — runc by the
+# operator's choice (not Kata), non-root, read-only root filesystem, no SA token, and a CNP that
+# denies all intra-cluster egress (networkpolicy.yaml). Only oauth2-proxy reaches it.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: paseo
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate          # RWO home PVC; one daemon owns ~/.paseo
+  selector:
+    matchLabels:
+      app: paseo
+  template:
+    metadata:
+      labels:
+        app: paseo
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      priorityClassName: bretagne-low   # an evaluation: the first to go under memory pressure
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000                 # the image's `paseo` user
+        runAsGroup: 1000
+        fsGroup: 1000                   # the /tmp emptyDir (a no-op on the local-path PVC, §12)
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: paseo
+          image: ghcr.io/getpaseo/paseo:0.21.1
+          # tini stays PID 1 (reaps the agents' children), as in the image's ENTRYPOINT.
+          command: ["/usr/bin/tini", "--", "/bin/bash", "/etc/paseo-bootstrap/bootstrap.sh"]
+          ports:
+            - containerPort: 6767
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          env:
+            - name: PASEO_LISTEN
+              value: 0.0.0.0:6767
+            - name: PASEO_WEB_UI_ENABLED
+              value: "true"
+            # Host-header allow-list. IPs (the kubelet probes) and localhost are allowed by default.
+            # The WebSocket also checks Origin == https://<Host>, so a cross-site page cannot drive it.
+            - name: PASEO_HOSTNAMES
+              value: paseo.bretagne.dev
+            # No PASEO_PASSWORD: oauth2-proxy (admin group) is the gate, and the CNP lets nothing
+            # else reach :6767. The relay (relay.paseo.sh, on by default) would be a second way
+            # in around that gate — off, and pinned off by the env (not toggleable from the UI).
+            - name: PASEO_RELAY_ENABLED
+              value: "false"
+            - name: PATH
+              value: /home/paseo/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+            # Agent CLIs installed by bootstrap.sh into the PVC. Pinned: bump here.
+            - name: CLAUDE_CODE_VERSION
+              value: 2.1.341
+            - name: CODEX_VERSION
+              value: 0.177.1
+            # Claude Code must not rewrite itself behind the pin above.
+            - name: DISABLE_AUTOUPDATER
+              value: "1"
+          resources:
+            requests:
+              cpu: 50m           # interactive: the request-path floor (docs/hosting-an-app.md §4.3)
+              memory: 512Mi
+            limits:
+              memory: 3Gi        # daemon + a few claude/codex sessions; same budget as code-server
+          startupProbe:
+            httpGet:
+              path: /api/health  # unauthenticated by design upstream (auth.ts isBearerFreeRoute)
+              port: 6767
+            failureThreshold: 120  # 10 min: first boot installs claude + codex (2 x 240s max)
+            periodSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 6767
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 6767
+            periodSeconds: 30
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: home
+              mountPath: /home/paseo
+            - name: tmp
+              mountPath: /tmp
+            - name: bootstrap
+              mountPath: /etc/paseo-bootstrap
+              readOnly: true
+      volumes:
+        - name: home
+          persistentVolumeClaim:
+            claimName: paseo-home
+        - name: tmp
+          emptyDir:
+            sizeLimit: 2Gi
+        - name: bootstrap
+          configMap:
+            name: paseo-bootstrap
+            defaultMode: 0555

@@ -27,3 +27,5 @@ resources:
   - terminal
   # OpenHands Agent Canvas (openhands.bretagne.dev, OIDC-gated): a disposable evaluation.
   - eval-openhands
+  # Paseo evaluation (paseo.bretagne.dev, OIDC-gated), a disposable micro-POC: runc, no DB, no backup.
+  - eval-paseo
