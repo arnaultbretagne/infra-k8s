@@ -1,0 +1,162 @@
+# OIDC gate (ADR 0021), as apps/code-server: ALLOWED_GROUPS=admin here AND on the Pocket-ID client
+# (group-restricted by the reconciler). Agents run unattended behind it, so `admin` only. It proxies
+# the browser client's WebSocket too: the session cookie gates the runtime, and Orca's own pairing
+# token is the second factor.
+#
+# client_id / client_secret come from `oauth2-proxy-client`, which the Pocket-ID reconciler owns
+# (spec.json `secret`; ADR 0022, amendment 2026-10-29): it mints the secret and writes it there,
+# nobody bootstraps it. Until its first run (every 15 minutes) both are empty and this container
+# restarts with "missing setting: client-id"; read at start, so a rotation needs a restart:
+# `kubectl -n eval-orca rollout restart deploy/oauth2-proxy`. The cookie secret is SOPS (secrets.yaml).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oauth2-proxy
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: oauth2-proxy
+  template:
+    metadata:
+      labels:
+        app: oauth2-proxy
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      priorityClassName: bretagne-low   # useless without the app it gates
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: oauth2-proxy
+          image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.5
+          args:
+            - --http-address=0.0.0.0:4180
+          securityContext:
+            runAsUser: 2000
+            runAsGroup: 2000
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          env:
+            - name: OAUTH2_PROXY_PROVIDER
+              value: oidc
+            - name: OAUTH2_PROXY_OIDC_ISSUER_URL
+              value: https://id.bretagne.dev
+            - name: OAUTH2_PROXY_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: oauth2-proxy-client
+                  key: client_id
+            - name: OAUTH2_PROXY_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: oauth2-proxy-client
+                  key: client_secret
+            - name: OAUTH2_PROXY_REDIRECT_URL
+              value: https://orca.bretagne.dev/oidc/callback
+            - name: OAUTH2_PROXY_PROXY_PREFIX
+              value: /oidc
+            - name: OAUTH2_PROXY_UPSTREAMS
+              value: http://orca.eval-orca.svc.cluster.local:6768
+            - name: OAUTH2_PROXY_SCOPE
+              value: openid email profile groups
+            - name: OAUTH2_PROXY_OIDC_GROUPS_CLAIM
+              value: groups
+            - name: OAUTH2_PROXY_ALLOWED_GROUPS
+              value: admin
+            - name: OAUTH2_PROXY_EMAIL_DOMAINS
+              value: '*'          # the group is the gate, as code-server (ADR 0021)
+            - name: OAUTH2_PROXY_COOKIE_SECURE
+              value: "true"
+            - name: OAUTH2_PROXY_COOKIE_DOMAINS
+              value: orca.bretagne.dev
+            - name: OAUTH2_PROXY_WHITELIST_DOMAINS
+              value: orca.bretagne.dev
+            - name: OAUTH2_PROXY_REVERSE_PROXY
+              value: "true"
+            - name: OAUTH2_PROXY_SKIP_PROVIDER_BUTTON
+              value: "true"
+            # Pocket-ID does not emit email_verified (known upstream gap, ADR 0021)
+            - name: OAUTH2_PROXY_INSECURE_OIDC_ALLOW_UNVERIFIED_EMAIL
+              value: "true"
+          envFrom:
+            - secretRef:
+                name: oauth2-proxy      # OAUTH2_PROXY_COOKIE_SECRET (SOPS)
+          ports:
+            - containerPort: 4180
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          startupProbe:
+            httpGet:
+              path: /ping
+              port: 4180
+            periodSeconds: 5
+            failureThreshold: 12
+          readinessProbe:
+            httpGet:
+              path: /ping
+              port: 4180
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /ping
+              port: 4180
+            periodSeconds: 30
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oauth2-proxy
+spec:
+  selector:
+    app: oauth2-proxy
+  ports:
+    - port: 4180
+      targetPort: 4180
+---
+# The client's id and secret, handed to the Pocket-ID reconciler: created empty by Flux, then never
+# touched by it again (IfNotPresent). The reconciler writes client_id, client_secret and secret_id;
+# emptying it rotates the secret. Deleting this file from git prunes the Secret.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: oauth2-proxy-client
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+type: Opaque
+data:
+  client_id: ""
+  client_secret: ""
+---
+# The reconciler may read and write that one Secret, nothing else in this namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: oidc-reconciler-oauth2-proxy-client
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [oauth2-proxy-client]
+    verbs: [get, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: oidc-reconciler-oauth2-proxy-client
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: oidc-reconciler-oauth2-proxy-client
+subjects:
+  - kind: ServiceAccount
+    name: oidc-reconciler
+    namespace: pocket-id

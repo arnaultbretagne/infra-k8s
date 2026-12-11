@@ -1,0 +1,127 @@
+# Orca (stablyai/orca), evaluated as a micro-POC: its headless server (orcad, `orca-ide serve`) and
+# its browser client, behind oauth2-proxy. runc, not Kata (the operator's choice, as code-server).
+# The pod IS the boundary (agent-runtime AR/0003, as code-server): agents run here unattended, so —
+# non-root, no SA token, read-only root, and a CNP with no intra-cluster egress (networkpolicy.yaml).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orca
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate          # RWO home PVC, and one orcad per profile (instance lock)
+  selector:
+    matchLabels:
+      app: orca
+  template:
+    metadata:
+      labels:
+        app: orca
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      priorityClassName: bretagne-low   # expendable: the first to go under memory pressure
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000                 # the image's `node` user
+        runAsGroup: 1000
+        fsGroup: 1000                   # emptyDir only; a no-op on local-path (hosting guide §12),
+                                        # whose fresh dir is 0777, so 1000 writes it all the same
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Downloads and checks (sha256) the pinned Orca release and the pinned agent CLIs into the PVC,
+        # only when missing. Its time does not count against the app's startupProbe.
+        - name: install
+          image: node:24.24.0-bookworm@sha256:2eff7bfe375e165896a9398f15ec98647a1882909c9fb31fca16dd3e1dfe3624
+          command: ["/bin/bash", "/etc/orca/install.sh"]
+          env:
+            - name: HOME
+              value: /home/node
+            - name: PATH
+              value: /home/node/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 256Mi
+            limits:
+              memory: 1Gi        # npm installing two CLIs; the downloads stream to /tmp
+          volumeMounts:
+            - name: home
+              mountPath: /home/node
+            - name: tmp
+              mountPath: /tmp
+            - name: config
+              mountPath: /etc/orca
+              readOnly: true
+      containers:
+        - name: orca
+          image: node:24.24.0-bookworm@sha256:2eff7bfe375e165896a9398f15ec98647a1882909c9fb31fca16dd3e1dfe3624
+          command: ["/bin/bash", "/etc/orca/start.sh"]
+          ports:
+            - containerPort: 6768
+          env:
+            - name: HOME
+              value: /home/node
+            - name: PATH
+              value: /home/node/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+            # The server's identity is kept with this value: the same on every restart keeps the
+            # pairings; changing it makes a new identity and drops every paired client (remote-servers.mdx).
+            - name: ORCA_INSTANCE_ID
+              value: g4-eval-orca
+            - name: ORCA_TELEMETRY_DISABLED
+              value: "1"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 50m           # interactive: the request-path floor (docs/hosting-an-app.md §4.3)
+              memory: 768Mi      # orcad + its terminal daemon idle at ~0.6 GiB (measured, v1.4.305)
+            limits:
+              memory: 3Gi        # headroom for agent sessions, as code-server
+          # /web-index.html is served by orcad's own HTTP server, from the installed browser client:
+          # a 200 means orcad is up AND the client it serves is in place. (No /healthz upstream.)
+          startupProbe:
+            httpGet:
+              path: /web-index.html
+              port: 6768
+            periodSeconds: 5
+            failureThreshold: 24   # 2 min; measured boot ~5 s
+          readinessProbe:
+            httpGet:
+              path: /web-index.html
+              port: 6768
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /web-index.html
+              port: 6768
+            periodSeconds: 30
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: home
+              mountPath: /home/node
+            - name: tmp
+              mountPath: /tmp
+            - name: config
+              mountPath: /etc/orca
+              readOnly: true
+      volumes:
+        - name: home
+          persistentVolumeClaim:
+            claimName: orca-home
+        - name: tmp
+          emptyDir:
+            sizeLimit: 2Gi        # the release downloads (~0.3 GiB) and npm's cache, install only
+        - name: config
+          configMap:
+            name: orca-config
+            defaultMode: 0555
