@@ -1,0 +1,14 @@
+# The whole /home/node: Orca's profile (identity, pairings, workspaces, sessions), the cloned repos,
+# the agent CLIs and their logins, and the pinned Orca release install.sh unpacks (~0.3 GiB; ~1 GiB
+# with the CLIs). No backup, on purpose: a disposable evaluation (git remotes hold the code, logins
+# are re-issuable). local-path does not enforce the size (hosting guide §12): watch node `/`.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: orca-home
+spec:
+  storageClassName: local-path
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 10Gi

@@ -1,0 +1,23 @@
+# Orca (stablyai/orca) at orca.bretagne.dev — a disposable evaluation (micro-POC), README.md.
+# Deliberately lean: no database, no backup, no monitors/alerts, no preview catalogue entry.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: eval-orca
+resources:
+  - namespace.yaml
+  - limitrange.yaml
+  - secrets.yaml
+  - pvc.yaml
+  - deployment.yaml
+  - service.yaml
+  - oauth2-proxy.yaml
+  - httproute.yaml
+  - networkpolicy.yaml
+# Config-only provisioning (ADR 0015 amendment), as apps/code-server: a stock, pinned node image +
+# these scripts + a home PVC. install.sh runs as the `install` initContainer, start.sh is orcad.
+# Hashed name: any change to them (an Orca or CLI bump) rolls the Deployment.
+configMapGenerator:
+  - name: orca-config
+    files:
+      - install.sh
+      - start.sh

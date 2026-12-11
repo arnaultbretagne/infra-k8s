@@ -31,3 +31,5 @@ resources:
   - eval-paseo
   # T3 Code (t3.bretagne.dev, OIDC-gated): a disposable evaluation as a replacement for Agora.
   - eval-t3code
+  # Orca (orca.bretagne.dev, OIDC-gated), a disposable evaluation: apps/eval-orca/README.md.
+  - eval-orca
