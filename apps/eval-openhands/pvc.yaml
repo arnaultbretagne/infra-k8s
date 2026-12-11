@@ -1,0 +1,17 @@
+# The evaluation's whole state, on one local-path PVC mounted by subPath (deployment.yaml):
+#   openhands/  -> ~/.openhands : settings, encrypted secrets, conversations and their workspaces,
+#                                 the automation SQLite DB, the generated OH_SECRET_KEY and session key
+#   workspace/  -> ~/workspace  : the agent's working tree when it treats ~ as its root
+#   projects/   -> /projects    : the image's declared project volume
+# No backup (micro-POC): losing it loses the evaluation's conversations, nothing else.
+# local-path does not enforce the size; the node's / is the real bound.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: openhands-data
+spec:
+  storageClassName: local-path
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 20Gi
