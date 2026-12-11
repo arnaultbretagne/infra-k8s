@@ -1,0 +1,16 @@
+# Stateful exception (ADR 0005), disposable: the whole /home/node — T3's home (~/.t3: its runtime,
+# SQLite state and userdata), the cloned repos (~/work), and the agent CLIs with their logins
+# (~/.local, ~/.claude, ~/.codex). No backup on purpose: an evaluation; code lives in its git remotes,
+# logins are re-issuable. local-path creates the directory 0777 (chart v0.0.37 `setup`), so the
+# non-root pod writes it without the root chown initContainer that PSS `restricted` would refuse.
+# local-path does not enforce the size: the T3 runtime alone is ~0.5 GiB, watch node `/`.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: eval-t3code-home
+spec:
+  storageClassName: local-path
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 10Gi

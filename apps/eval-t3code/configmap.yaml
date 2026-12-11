@@ -1,0 +1,45 @@
+# Config-only provisioning (ADR 0015 amendment), the code-server way: a stock Node image, this
+# ConfigMap and a home PVC. Everything the bootstrap installs goes user-space into the PVC.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: eval-t3code
+data:
+  bootstrap.sh: |
+    #!/bin/bash
+    # Idempotent: install the pinned CLIs into the home PVC when missing or at another version,
+    # then exec `t3 serve`. Runs as node (1000). A failed install exits non-zero: the pod
+    # restarts and tries again; once installed, a restart needs no network.
+    set -euo pipefail
+    export NPM_CONFIG_PREFIX="$HOME/.local" NPM_CONFIG_UPDATE_NOTIFIER=false \
+      NPM_CONFIG_FUND=false NPM_CONFIG_AUDIT=false
+    mkdir -p "$HOME/.local/bin" "$HOME/work"
+
+    ensure() { # <npm package> <version>
+      local have
+      have=$(node -p "require('$HOME/.local/lib/node_modules/$1/package.json').version" 2>/dev/null || true)
+      if [ "$have" != "$2" ]; then
+        echo "bootstrap: installing $1@$2 (had: ${have:-none})"
+        npm install --global "$1@$2"
+      fi
+    }
+    ensure t3 "$T3_VERSION"
+    ensure @anthropic-ai/claude-code "$CLAUDE_CODE_VERSION"
+    ensure @openai/codex "$CODEX_VERSION"
+
+    # shellcheck disable=SC2016 # expanded by the shell that reads .bashrc
+    grep -qF '.local/bin' ~/.bashrc 2>/dev/null \
+      || echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
+
+    # The npm `t3` is a launcher: on first run it downloads the T3 runtime of its own version from
+    # the GitHub release (~180 MB, checked against the release's SHA256SUMS) into $T3CODE_HOME.
+    t3 --version
+    # Auth is twofold: oauth2-proxy (Pocket-ID, admin) in front, then T3's own pairing.
+    exec t3 serve --host 0.0.0.0 --port 3773 --no-browser "$HOME/work"
+
+  # T3's managed policy (read at /etc/t3code/policy.json; schema: packages/contracts managedPolicy.ts
+  # at v0.1.15). T3 Connect off — the server also unlinks itself — and product analytics off. An
+  # invalid file stops T3 from starting: this one was proven against t3 0.1.15 ("Managed policy
+  # applies", "T3 Connect is off by managed policy; unlinked").
+  policy.json: |
+    {"schemaVersion":1,"organization":"bretagne.dev","limits":{"connect":false,"telemetry":false}}
