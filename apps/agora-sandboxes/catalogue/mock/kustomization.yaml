@@ -38,8 +38,10 @@ patches:
           agora.bretagne.dev/session-config: mode=full-access
           # For the tests only: the screen does not offer it.
           agora.bretagne.dev/purpose: testing
+  # No warm VM: the mock serves the tests only, and each idle Kata VM holds ~0.4 GB of g4's RAM. A
+  # claim on the empty pool starts its sandbox cold (3.8 to 5.4 s instead of 0.29 s).
   - target: { kind: SandboxWarmPool }
     patch: |-
       - op: replace
         path: /spec/replicas
-        value: 2
+        value: 0
