@@ -4,8 +4,9 @@
  # WHY THIS EXISTS (2026-09-27):
  #   AIOStreams v2 blocks HTTP HEAD on the whole /api/v1/debrid router
  #   (explicit middleware in packages/server/src/routes/api/debrid.ts,
- #   "block HEAD requests" -> 405). Verified present in v2.26.0, v2.35.0 and
- #   v2.35.9 (2026-10-07: HEAD on the playback route still answers 405).
+ #   "block HEAD requests" -> 405). Verified present in v2.26.0, v2.35.0,
+ #   v2.35.9 (2026-10-07: HEAD on the playback route still answers 405) and
+ #   v2.39.2 (2026-12-17: the same middleware, debrid.ts L40-42 at the tag).
  #   Stremio's streaming engine (server.js v4.21.x, dl.strem.io) probes every
  #   stream URL with `fetch(url, {method: "HEAD"})` and ABORTS playback when
  #   the response is not ok ("Failed to fetch Media URL"). Result: streams are
@@ -25,6 +26,14 @@
  #   3. service.yaml: targetPort back to 3000.
  #   4. networkpolicy.yaml: aiostreams ingress (traefik, oauth2-proxy) ports
  #      8080 -> 3000, and the oauth2-proxy egress rule to the app 8080 -> 3000.
+ #
+ # WEBSOCKETS (v2.39 web client): every request reaches the app through this
+ #   shim, so it must also pass the WebSocket upgrades of the Jellyfin web
+ #   client (/jellyfin[/<a>/<b>][/emby|/mediabrowser]/socket|websocket) and
+ #   watch parties (/party/v1). Upgrade/Connection are forwarded on the
+ #   catch-all; the two socket paths get their own location with a 1 h idle
+ #   timeout (nginx otherwise cuts an idle upgraded connection after
+ #   proxy_read_timeout). Proven by tests/stremio-head-shim/.
  # ============================================================================
 apiVersion: v1
 kind: ConfigMap
@@ -37,7 +46,9 @@ data:
     error_log /dev/stderr notice;
 
     events {
-      worker_connections 256;
+      # Each proxied connection takes 2 (client + upstream); long-lived
+      # WebSockets hold theirs for hours, so leave room beyond 128.
+      worker_connections 1024;
     }
 
     http {
@@ -51,6 +62,14 @@ data:
       map $request_method $upstream_method {
         HEAD    GET;
         default $request_method;
+      }
+
+      # WebSocket: forward the client's Upgrade, and "Connection: upgrade" only
+      # when it asked for one. Plain requests get an empty value, which drops
+      # the header: exactly what nginx 1.31 sent before this map existed.
+      map $http_upgrade $connection_upgrade {
+        default upgrade;
+        ''      '';
       }
 
       server {
@@ -69,6 +88,36 @@ data:
           proxy_read_timeout 65s;
         }
 
+        # Long-lived WebSockets: the Jellyfin session socket and the watch
+        # party relay (the app's own SOCKET_PATH / PATH regexes, v2.39.2).
+        # Regex locations win over the "/" prefix; they never match the
+        # playback route, so the HEAD->GET rewrite stays scoped to it.
+        location ~* ^/jellyfin(?:/[^/]+/[^/]+)?(?:/(?:emby|mediabrowser))?/(?:socket|websocket)$ {
+          proxy_pass http://127.0.0.1:3000;
+          proxy_buffering off;
+          proxy_http_version 1.1;
+          proxy_set_header Host $host;
+          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+          proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+          proxy_set_header Upgrade $http_upgrade;
+          proxy_set_header Connection $connection_upgrade;
+          proxy_read_timeout 3600s;
+          proxy_send_timeout 3600s;
+        }
+
+        location ~ ^/party/v1/?$ {
+          proxy_pass http://127.0.0.1:3000;
+          proxy_buffering off;
+          proxy_http_version 1.1;
+          proxy_set_header Host $host;
+          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+          proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+          proxy_set_header Upgrade $http_upgrade;
+          proxy_set_header Connection $connection_upgrade;
+          proxy_read_timeout 3600s;
+          proxy_send_timeout 3600s;
+        }
+
         location / {
           proxy_pass http://127.0.0.1:3000;
           proxy_buffering off;
@@ -76,6 +125,8 @@ data:
           proxy_set_header Host $host;
           proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
           proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+          proxy_set_header Upgrade $http_upgrade;
+          proxy_set_header Connection $connection_upgrade;
           proxy_read_timeout 65s;
         }
       }

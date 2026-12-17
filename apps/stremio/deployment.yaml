@@ -55,7 +55,7 @@ spec:
             - name: head-shim-cache
               mountPath: /var/cache/nginx
         - name: aiostreams
-          image: viren070/aiostreams:v2.35.9
+          image: viren070/aiostreams:v2.39.2
           ports:
             - containerPort: 3000
           securityContext:
@@ -74,8 +74,11 @@ spec:
             # The one-time initial sync (Fribb 42k entries + Manami + seadex)
             # loads everything into the V8 heap. Node auto-sizes old-space from
             # the cgroup limit, so give it an explicit ceiling with headroom.
+            # This env REPLACES the image's own NODE_OPTIONS
+            # ("--max-semi-space-size=8 --expose-gc", Dockerfile since v2.35),
+            # so its GC flags are repeated here; re-check on every image bump.
             - name: NODE_OPTIONS
-              value: "--max-old-space-size=768"
+              value: "--max-old-space-size=768 --max-semi-space-size=8 --expose-gc"
             - name: BASE_URL
               value: https://stremio.bretagne.dev
             - name: DATABASE_URI

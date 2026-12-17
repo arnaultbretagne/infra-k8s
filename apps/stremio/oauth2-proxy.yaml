@@ -1,9 +1,10 @@
 # OIDC gate for stremio (ADR 0021), PATH-BASED (not whole-app): only
-# /stremio/configure and the proxy's own /oidc/* are routed here (see httproute.yaml);
-# the manifest/stream/API paths bypass this proxy and stay PUBLIC, because Stremio
-# clients can't do OIDC — gating them would break every installed addon.
-# UPSTREAMS points back at aiostreams: an authenticated /stremio/configure request is
-# proxied through to the app. ALLOWED_GROUPS=admin,stremio (checked here AND client-side:
+# /stremio/configure, /configure, /dashboard and the proxy's own /oidc/* are routed
+# here (see httproute.yaml); the manifest/stream/API and web-client (/jellyfin,
+# /jellyfin-web, /party) paths bypass this proxy and stay PUBLIC, because Stremio and
+# Jellyfin clients can't do OIDC — gating them would break every installed addon/app.
+# UPSTREAMS points back at aiostreams: an authenticated gated request is proxied
+# through to the app. ALLOWED_GROUPS=admin,stremio (checked here AND client-side:
 # the Pocket-ID `stremio` client is group-restricted to the same groups).
 apiVersion: apps/v1
 kind: Deployment

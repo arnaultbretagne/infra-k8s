@@ -1,0 +1,4 @@
+# The shim's config, the container that runs it, and what renders them (kubectl kustomize apps/stremio).
+apps/stremio/head-shim.yaml
+apps/stremio/deployment.yaml
+apps/stremio/kustomization.yaml
