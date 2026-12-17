@@ -1,4 +1,3 @@
-# The shim's config, the container that runs it, and what renders them (kubectl kustomize apps/stremio).
-apps/stremio/head-shim.yaml
-apps/stremio/deployment.yaml
-apps/stremio/kustomization.yaml
+# The whole app: kubeconform validates every object kubectl kustomize apps/stremio renders,
+# generate.mjs reads the image tag in deployment.yaml and the templates, the test runs the shim.
+apps/stremio/*

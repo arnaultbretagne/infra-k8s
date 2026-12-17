@@ -1,7 +1,17 @@
-# stremio-head-shim: the AIOStreams nginx shim, live
+# stremio-head-shim: apps/stremio validated, its templates current, its nginx shim live
 
-Run by the `tests` workflow (`ci.paths`; `tests/README.md`) on every pull request touching the shim
-(`apps/stremio/head-shim.yaml`), the Deployment that runs it, or the kustomization. It renders
+Run by the `tests` workflow (`ci.paths`; `tests/README.md`) on every pull request touching
+`apps/stremio/`. `ci.sh` does three things:
+
+1. **kubeconform v0.8.0** (sha256 checked) on `kubectl kustomize apps/stremio`: `-strict`, Kubernetes
+   1.36, every object against a schema (no `-ignore-missing-schemas`): Kubernetes' from
+   `yannh/kubernetes-json-schema`, the CRDs' (HTTPRoute, CiliumNetworkPolicy, CNPG…) from
+   `datreeio/CRDs-catalog`, both pinned to a commit. The two SOPS Secrets are skipped: Flux strips
+   their `sops:` key when it decrypts them.
+2. **`generate.mjs --check`**: every Tam-Taro overlay resolved by AIOStreams' resolver at the tag
+   `deployment.yaml` deploys. A failure is a resolver that broke at that tag, or a template gone
+   stale upstream (run `generate.mjs`, as the daily `tamtaro-template` workflow does).
+3. **The shim, live** (`npm test`): it renders
 `kubectl kustomize apps/stremio`, takes the `aiostreams-head-shim` ConfigMap's `nginx.conf` and the
 `head-shim` container's image and command, and runs them in Docker as the pod does (uid 101,
 read-only root, tmpfs `/tmp` and `/var/cache/nginx`, all capabilities dropped, the config mounted
@@ -19,8 +29,8 @@ read-only at its mount path), in front of a stand-in AIOStreams on `127.0.0.1:30
 
 ```sh
 cd tests/stremio-head-shim
-npm ci
-npm test   # Docker and kubectl on PATH; KUBECTL=/path/to/kubectl to use another kubectl
+bash ci.sh   # all three; Docker, kubectl, curl and network on PATH
+npm ci && npm test   # the shim only; KUBECTL=/path/to/kubectl to use another kubectl
 ```
 
 Without Docker, a local nginx (built with PCRE for the regex locations):
