@@ -1,0 +1,15 @@
+{
+  "name": "stremio-head-shim",
+  "private": true,
+  "type": "module",
+  "description": "The AIOStreams head-shim nginx (apps/stremio/head-shim.yaml), as kubectl kustomize renders it, run live in front of a stand-in AIOStreams (README.md).",
+  "scripts": {
+    "test": "node --test --test-timeout=180000 head-shim.test.mjs"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "yaml": "2.9.1"
+  }
+}

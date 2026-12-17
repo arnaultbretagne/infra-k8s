@@ -9,16 +9,23 @@ spec:
       sectionName: https-stremio
   hostnames:
     - stremio.bretagne.dev
-  # PATH-BASED SSO gate (stremio decision): only the config UI and the proxy's own
-  # /oidc callback go through oauth2-proxy; everything else (manifest, streams, API)
-  # goes straight to aiostreams and stays PUBLIC — Stremio clients can't do OIDC, so
-  # gating them would break every installed addon. Gateway API routes to the rule with
-  # the LONGEST matching path, so order is irrelevant: /stremio/configure and /oidc
-  # out-match the / catch-all.
+  # PATH-BASED SSO gate (stremio decision): only the config UI, the admin dashboard and
+  # the proxy's own /oidc callback go through oauth2-proxy; everything else (manifest,
+  # streams, API) goes straight to aiostreams and stays PUBLIC — Stremio clients can't
+  # do OIDC, so gating them would break every installed addon. Gateway API routes to the
+  # rule with the LONGEST matching path, so order is irrelevant: /stremio/configure,
+  # /configure, /dashboard and /oidc out-match the / catch-all.
+  # Also PUBLIC on purpose (v2.39+ web client): /jellyfin (API, /web, /u/<alias>/web,
+  # and the /jellyfin/.../socket WebSocket), /jellyfin-web/static and /party (/party/join
+  # page, /party/v1 WebSocket). Those clients authenticate with AIOStreams' own
+  # credentials / PIN / Quick Connect; native Jellyfin apps and web.aiostreams.org
+  # can't do OIDC. The SPA's /assets and /api/v1/dashboard/* are public too: the
+  # dashboard's data API is guarded by AIOSTREAMS_AUTH, the gate here only hides the page.
   # HSTS filter (S8) on every rule: 1-day max-age rollout; → 31536000 once proven. No preload.
   rules:
     # --- gated: the configure UI (aiostreams serves it at BOTH /configure and
-    #     /stremio/configure — both must be gated or the ungated one stays open) ---
+    #     /stremio/configure — both must be gated or the ungated one stays open)
+    #     and the v2.39 admin dashboard SPA route (/dashboard, /dashboard/*) ---
     - matches:
         - path:
             type: PathPrefix
@@ -26,6 +33,9 @@ spec:
         - path:
             type: PathPrefix
             value: /configure
+        - path:
+            type: PathPrefix
+            value: /dashboard
       filters:
         - type: ResponseHeaderModifier
           responseHeaderModifier:

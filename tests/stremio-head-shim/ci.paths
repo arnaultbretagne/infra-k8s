@@ -1,0 +1,3 @@
+# The whole app: kubeconform validates every object kubectl kustomize apps/stremio renders,
+# generate.mjs reads the image tag in deployment.yaml and the templates, the test runs the shim.
+apps/stremio/*
