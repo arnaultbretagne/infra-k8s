@@ -58,7 +58,8 @@ function nginxCommand(extra) {
   return ['docker', [
     'run', '--rm', '--name', containerName, '--network', 'host',
     '--user', `${container.securityContext.runAsUser}:${container.securityContext.runAsGroup}`,
-    '--read-only', '--tmpfs', '/tmp', '--tmpfs', '/var/cache/nginx',
+    // The pod's emptyDirs are 0777: a bare --tmpfs is root's 0755, and uid 101 can't write it.
+    '--read-only', '--tmpfs', '/tmp:mode=1777', '--tmpfs', '/var/cache/nginx:mode=1777',
     '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
     '-v', `${confDir}:${confMount}:ro`,
     '--entrypoint', container.command[0], container.image, ...nginxArgs(extra),
