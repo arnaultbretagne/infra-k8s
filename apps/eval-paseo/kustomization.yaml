@@ -11,6 +11,7 @@ resources:
   - namespace.yaml
   - limitrange.yaml
   - secrets.yaml
+  - paseo.secrets.yaml      # paseo-auth: PASEO_PASSWORD (temporary relay gate, v0.22.4)
   - oidc-client.yaml
   - pvc.yaml
   - configmap.yaml
