@@ -50,11 +50,21 @@ spec:
             # The WebSocket also checks Origin == https://<Host>, so a cross-site page cannot drive it.
             - name: PASEO_HOSTNAMES
               value: paseo.bretagne.dev
-            # No PASEO_PASSWORD: oauth2-proxy (admin group) is the gate, and the CNP lets nothing
-            # else reach :6767. The relay (relay.paseo.sh, on by default) would be a second way
-            # in around that gate — off, and pinned off by the env (not toggleable from the UI).
+            # TEMPORARY (v0.22.4): the native apps cannot cross oauth2-proxy's cookie gate, and
+            # per-device invitations (`paseo access`) only ship in v0.22.5. Until then the relay
+            # (relay.paseo.sh:443, Noise-NK end-to-end encrypted, outbound only — the CNP already
+            # allows world:443) is a second way in, around oauth2-proxy, so the daemon password
+            # below gates it: every session hello (relay or direct, web UI included) must carry it.
+            # /api/health stays bearer-free (the probes). Pinned by the env, not toggleable from the UI.
+            # On v0.22.5: `paseo access require-relay-invites`, then drop PASEO_PASSWORD and
+            # paseo.secrets.yaml (and the vault note "Agent/Paseo - Accès relay temporaire").
             - name: PASEO_RELAY_ENABLED
-              value: "false"
+              value: "true"
+            - name: PASEO_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: paseo-auth          # paseo.secrets.yaml (SOPS)
+                  key: PASEO_PASSWORD
             - name: PATH
               value: /home/paseo/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
             # Agent CLIs installed by bootstrap.sh into the PVC. Pinned: bump here.
