@@ -180,20 +180,6 @@ spec:
       allowedRoutes:
         namespaces:
           from: All
-    # OpenHands Agent Canvas evaluation (apps/eval-openhands). Pocket-ID SSO gated
-    # (ALLOWED_GROUPS=admin), same pattern as https-code. Disposable: removed with the app.
-    - name: https-openhands
-      port: 8443
-      protocol: HTTPS
-      hostname: openhands.bretagne.dev
-      tls:
-        mode: Terminate
-        certificateRefs:
-          - kind: Secret
-            name: bretagne-tls
-      allowedRoutes:
-        namespaces:
-          from: All
     # Home Assistant (apps/home-assistant). No oauth2-proxy on this listener: HA is its own OIDC
     # relying party (hass-oidc-auth -> Pocket-ID) because the Companion app cannot cross a cookie
     # gate (ADR 0021, amendment 2026-09-05).
@@ -242,23 +228,6 @@ spec:
           selector:
             matchLabels:
               kubernetes.io/metadata.name: eval-t3code
-    # Orca, under evaluation (apps/eval-orca): Pocket-ID SSO gated (ALLOWED_GROUPS=admin), same
-    # pattern as https-code. Routes from eval-orca only. Disposable: removed with the app.
-    - name: https-orca
-      port: 8443
-      protocol: HTTPS
-      hostname: orca.bretagne.dev
-      tls:
-        mode: Terminate
-        certificateRefs:
-          - kind: Secret
-            name: bretagne-tls
-      allowedRoutes:
-        namespaces:
-          from: Selector
-          selector:
-            matchLabels:
-              kubernetes.io/metadata.name: eval-orca
     # Previews (ADR 0017 v4 §7): pr-<n>-<app>.preview.bretagne.dev. Its own wildcard certificate
     # (gateway-shim issues it like bretagne-tls), and routes from preview-system only: every route
     # there is the preview template's, in front of an SSO gate; no PR can create one, and no other
