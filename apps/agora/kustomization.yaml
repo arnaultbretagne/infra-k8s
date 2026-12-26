@@ -31,4 +31,4 @@ resources:
 # The server's image, by digest: written by Agora's CI when it proposes a new one, with server-image.yaml.
 images:
   - name: ghcr.io/arnaultbretagne/agora-server
-    digest: sha256:75f5de5bf9d02ab30811ad14642076495ceabc6914a6c511c4c1bdb93eaf9206
+    digest: sha256:1a365559b9e693ac80394492320b166f7fbbede50525aa4010e37e9224f14c39

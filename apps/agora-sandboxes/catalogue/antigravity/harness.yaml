@@ -15,8 +15,8 @@ metadata:
     config.kubernetes.io/local-config: "true"
 data:
   harness: antigravity
-  name: antigravity-f9c168e6a10e
-  image: ghcr.io/arnaultbretagne/agora-harness-antigravity@sha256:f9c168e6a10eeb552d78d8ac08dc505d542e96e01a9281aea39d4bde4a3d3196
+  name: antigravity-8aca551caa90
+  image: ghcr.io/arnaultbretagne/agora-harness-antigravity@sha256:8aca551caa903918ac816d4a296278e9874d12dd0fb274629e49994513b61a44
   versions: agy 1.5.13
-  source: arnaultbretagne/agora main b578488
-  inputs: "909131bdf44357f8"
+  source: arnaultbretagne/agora main cb47384
+  inputs: "498d1be42c540ec4"

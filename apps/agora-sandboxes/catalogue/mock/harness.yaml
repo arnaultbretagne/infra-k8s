@@ -10,8 +10,8 @@ metadata:
     config.kubernetes.io/local-config: "true"
 data:
   harness: mock
-  name: mock-461c542b5e4e
-  image: ghcr.io/arnaultbretagne/agora-harness-mock@sha256:461c542b5e4e1d9d01d4b9bfa392722bd364ffd9d1db9245f174b94bdbf36651
+  name: mock-2366c0fbb20a
+  image: ghcr.io/arnaultbretagne/agora-harness-mock@sha256:2366c0fbb20a9af5f9c0aeabedb3da619883276ba59448c2f1496e60ffc642b3
   versions: agora-mock-agent
-  source: arnaultbretagne/agora main b578488
-  inputs: "1ddecb36c82bec6c"
+  source: arnaultbretagne/agora main cb47384
+  inputs: "9594935f93ad80fe"
