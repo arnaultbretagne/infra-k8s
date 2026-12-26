@@ -34,7 +34,9 @@ patches:
       - op: add
         path: /metadata/annotations
         value:
-          # The base profiles (docs/specs/credentials.md): z.ai, the only service opencode reaches.
-          agora.bretagne.dev/base-profiles: zai
-          # The settings each Session starts with: build (it asks no permission), GLM 5.3, high effort.
-          agora.bretagne.dev/session-config: mode=build,model=zai-coding-plan/glm-5.3,effort=high
+          # The base profiles (docs/specs/credentials.md): Xiaomi MiMo and z.ai, the only
+          # services opencode reaches.
+          agora.bretagne.dev/base-profiles: zai,xiaomi
+          # The settings each Session starts with: build (it asks no permission), MiMo V2.6 Pro; high
+          # effort for the GLM models — MiMo has no levels, and Agora skips a setting the Session does not offer.
+          agora.bretagne.dev/session-config: mode=build,model=xiaomi-token-plan-ams/mimo-v2.6-pro,effort=high

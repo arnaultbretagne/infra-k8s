@@ -1,6 +1,7 @@
-# opencode and its own ACP server, on z.ai's Coding Plan. The image declares its native directory
-# (its SQLite database) and that the bridge restarts it onto an anchor. Its key is set by the gateway
-# on the grants Agora hands the bridge; the image only holds a placeholder (ZHIPU_API_KEY).
+# opencode and its own ACP server, on Xiaomi MiMo's Token Plan and z.ai's Coding Plan. The image declares its native directory
+# (its SQLite database) and that the bridge restarts it onto an anchor. Its keys are set by the
+# gateway on the grants Agora hands the bridge; the image only holds placeholders (XIAOMI_API_KEY,
+# ZHIPU_API_KEY).
 # `name`, `image`, `versions`, `source` and `inputs` are written by Agora's CI when it proposes a new
 # image (arnaultbretagne/agora, .github/workflows/ci.yml).
 apiVersion: v1
