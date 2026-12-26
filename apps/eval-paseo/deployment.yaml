@@ -31,7 +31,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: paseo
-          image: ghcr.io/getpaseo/paseo:0.21.1
+          image: ghcr.io/getpaseo/paseo:0.22.4
           # tini stays PID 1 (reaps the agents' children), as in the image's ENTRYPOINT.
           command: ["/usr/bin/tini", "--", "/bin/bash", "/etc/paseo-bootstrap/bootstrap.sh"]
           ports:
