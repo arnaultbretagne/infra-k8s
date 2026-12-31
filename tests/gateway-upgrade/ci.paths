@@ -1,0 +1,7 @@
+# The Traefik HelmRelease, the Gateway and its routes, and the Gateway API CRDs Flux applies under them.
+infrastructure/gateway/*
+infrastructure/sources/gateway-api.yaml
+infrastructure/sources/traefik.yaml
+infrastructure/configs/priorityclasses/*
+clusters/bretagne/infrastructure-crds.yaml
+clusters/bretagne/infrastructure-gateway.yaml
