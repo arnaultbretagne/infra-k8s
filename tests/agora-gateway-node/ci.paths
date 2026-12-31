@@ -1,0 +1,8 @@
+# Every container of apps/agora-gateway that runs node (the six refreshers' CronJobs and scripts, the gateway's init
+# container), as `kubectl kustomize apps/agora-gateway` renders them; the refresher suites this run puts on its node.
+apps/agora-gateway/*
+tests/agora-gateway/vault-refresher.test.mjs
+tests/agora-gateway/github-refresher.test.mjs
+tests/agora-gateway/package*.json
+tests/agora-gateway-antigravity/antigravity-refresher.test.mjs
+tests/agora-gateway-antigravity/package*.json

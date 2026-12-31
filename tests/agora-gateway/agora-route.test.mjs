@@ -11,7 +11,7 @@
 // binary; KUBECTL, kubectl (default `kubectl`).
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto'
+import { generateKeyPairSync, randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer as createHttpServer } from 'node:http'
 import { createServer } from 'node:net'
@@ -22,8 +22,8 @@ import { fileURLToPath } from 'node:url'
 import forge from 'node-forge'
 import { ProxyAgent } from 'undici'
 import { parse, parseAllDocuments } from 'yaml'
+import { agentgateway, writeConfig } from './agentgateway.mjs'
 
-const SHA256 = '496ed27e6a96b55a9ad7cabe5c2be7172511f44a3cb113e533d22bf93a7f079d' // agentgateway-linux-amd64 v1.6.0
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const SERVER = 'server.agora.svc.cluster.local:8082'
 const AGORA = 'https://mcp.agora.internal'
@@ -78,9 +78,8 @@ before(async () => {
   const work = mkdtempSync(join(tmpdir(), 'agora-route-'))
 
   // The binary, as released.
-  const binary = process.env.AGENTGATEWAY
-  assert.ok(binary, 'AGENTGATEWAY: the agentgateway 1.6.0 binary')
-  assert.equal(createHash('sha256').update(readFileSync(binary)).digest('hex'), SHA256, 'agentgateway-linux-amd64 v1.6.0, as released')
+  const { binary, note } = await agentgateway(REPO)
+  if (note) console.log(`ℹ ${note}`)
 
   // The configuration this repository deploys.
   const rendered = execFileSync(process.env.KUBECTL ?? 'kubectl', ['kustomize', join(REPO, 'apps/agora-gateway')], { encoding: 'utf8' })
@@ -123,7 +122,7 @@ before(async () => {
   swap('adminAddr: 127.0.0.1:15000', `adminAddr: 127.0.0.1:${adminPort}`)
   swap(SERVER, `127.0.0.1:${agoraPort}`)
   const configFile = join(work, 'config.yaml')
-  writeFileSync(configFile, config)
+  writeConfig(configFile, config)
 
   const agora = await startAgora(agoraPort)
   const log = []
@@ -167,7 +166,7 @@ async function send(profiles, { address = '127.0.0.1', path = '/mcp', method = '
   }
 }
 
-describe('the agora route on agentgateway 1.6.0', () => {
+describe('the agora route on agentgateway 1.9.0', () => {
   it('agora:read reaches Agora, named by the token’s own execution, whatever x-agora-execution the sandbox sent (M8)', async () => {
     const count = ctx.agora.seen.length
     const plain = await send(['agora:read'])
@@ -216,6 +215,6 @@ describe('the agora route on agentgateway 1.6.0', () => {
 
   it('the gateway logs the route and the execution', () => {
     const lines = ctx.log.join('').split('\n')
-    assert.ok(lines.some((l) => l.includes('route=default/agora') && l.includes('jwt.sub=agora ')), lines.filter((l) => l.includes('route=')).slice(-3).join('\n'))
+    assert.ok(lines.some((l) => l.includes('route=default/agora') && l.includes('jwt.sub="agora ')), lines.filter((l) => l.includes('route=')).slice(-3).join('\n'))
   })
 })

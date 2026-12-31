@@ -4,7 +4,7 @@ Run by `.github/workflows/agora-gateway-kubernetes-e2e.yml`. Steps (details in t
 - A real API server: kind, Kubernetes 1.36.4, with its audit log on (`kind.yaml`, `audit-policy.yaml`).
 - This repository's ServiceAccount, ClusterRole and ClusterRoleBinding, applied as `kubectl kustomize apps/agora-gateway`
   renders them.
-- The gateway-config of the same render, run by the agentgateway 1.6.0 release binary, its sha256 checked.
+- The gateway-config of the same render, run by the agentgateway 1.9.0 release binary, the version `apps/agora-gateway/gateway.yaml` deploys, its sha256 checked (`tests/agora-gateway/agentgateway.mjs`).
 - Tokens from Agora's own `GrantSigner`, carried by Agora's bridge (`outbound.ts`), at a pinned commit of the contract's
   branch.
 - kubectl 1.36.5 as in a sandbox: the bridge's `kubeconfig.yaml`, no credential, `HTTPS_PROXY` the bridge.
@@ -30,7 +30,7 @@ recorded (verb, path, RBAC decision, code).
 | `internet` alone, toward `localhost:443` (kind's API server) | `503 upstream call failed: Connect: invalid peer certificate: UnknownIssuer`. No anonymous request in the audit. |
 | The audit log, whole run | Every kubectl request from the sandboxes is authenticated as the gateway's ServiceAccount. None as `agora` (kubectl's own `Basic`), none anonymous. The kubelet's `kube-probe` checks and the test's own anonymous probe are set aside. |
 | The token renewed (a new one, the file swapped as the kubelet does), the old one revoked (its bound Secret deleted, refused by the API server) | The tunnel opened before still reads, with no new `CONNECT`. A watch opened before delivers an event before the renewal, one after, and one 15 s later, and is still open. A new session reads. The gateway process is the same. |
-| A watch open, then the ClusterRoleBinding deleted, then the gateway sent SIGTERM | After the deletion, a new request gets 403 from the RBAC, while the open watch still delivers an event. After SIGTERM, the watch closes 5.0 s later, which matches agentgateway 1.6.0's default 5 s drain (`crates/agentgateway/src/config.rs`), and the next event is not delivered. |
+| A watch open, then the ClusterRoleBinding deleted, then the gateway sent SIGTERM | After the deletion, a new request gets 403 from the RBAC, while the open watch still delivers an event. After SIGTERM, the watch closes 5.0 s later, which matches agentgateway's default 5 s drain (`terminationMaxDeadline`, `crates/agentgateway/src/config.rs`; 1.6.0 as 1.9.0), and the next event is not delivered. |
 
 ## The runs broken on purpose
 

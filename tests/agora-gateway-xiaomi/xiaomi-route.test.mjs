@@ -15,7 +15,7 @@
 // Inputs (environment): AGENTGATEWAY, the binary; KUBECTL, kubectl (default `kubectl`).
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto'
+import { generateKeyPairSync, randomUUID, sign } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer as createHttpServer } from 'node:http'
 import { createServer } from 'node:net'
@@ -26,8 +26,8 @@ import { fileURLToPath } from 'node:url'
 import forge from 'node-forge'
 import { ProxyAgent } from 'undici'
 import { parse, parseAllDocuments, stringify } from 'yaml'
+import { agentgateway, writeConfig } from '../agora-gateway/agentgateway.mjs'
 
-const SHA256 = '496ed27e6a96b55a9ad7cabe5c2be7172511f44a3cb113e533d22bf93a7f079d' // agentgateway-linux-amd64 v1.6.0
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const HOST = 'token-plan-ams.xiaomimimo.com'
 const PATH = '/v1/platform/token_plan'
@@ -107,9 +107,8 @@ const b64url = (value) => Buffer.from(typeof value === 'string' ? value : JSON.s
 /** The deployed configuration on the binary, its files written; `credentials/` mounted as the kubelet mounts it. */
 async function startGateway() {
   const work = mkdtempSync(join(tmpdir(), 'xiaomi-route-'))
-  const binary = process.env.AGENTGATEWAY
-  assert.ok(binary, 'AGENTGATEWAY: the agentgateway 1.6.0 binary')
-  assert.equal(createHash('sha256').update(readFileSync(binary)).digest('hex'), SHA256, 'agentgateway-linux-amd64 v1.6.0, as released')
+  const { binary, note } = await agentgateway(REPO)
+  if (note) console.log(`ℹ ${note}`)
 
   const [connectPort, readyPort, adminPort, upstreamPort] = [await freePort(), await freePort(), await freePort(), await freePort()]
   const root = join(work, 'etc') + '/'
@@ -138,7 +137,7 @@ async function startGateway() {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519')
   writeFileSync(join(work, 'etc/jwks/jwks.json'), JSON.stringify({ keys: [{ ...publicKey.export({ format: 'jwk' }), kid, alg: 'EdDSA', use: 'sig' }] }))
   const configFile = join(work, 'config.yaml')
-  writeFileSync(configFile, text)
+  writeConfig(configFile, text)
 
   const upstream = await startUpstream(upstreamPort)
   const log = []
@@ -195,7 +194,7 @@ async function send(gw, grants, { host = HOST, path = PATH, method = 'GET', addr
 
 const where = (c) => `${c.method ?? 'GET'} ${c.host ?? HOST}${c.path ?? PATH}`
 
-describe('the xiaomi route on agentgateway 1.6.0', () => {
+describe('the xiaomi route on agentgateway 1.9.0', () => {
   let gw
   before(async () => { gw = await startGateway() })
   after(async () => { await gw?.close() })
@@ -208,7 +207,7 @@ describe('the xiaomi route on agentgateway 1.6.0', () => {
     const rule = (name) => routes.find((r) => r.name === name).policies.authorization.rules
     assert.deepEqual(rule('xiaomi'), rule('zai'))
     assert.deepEqual(rule('xiaomi'), rule('antigravity'))
-    // agentgateway 1.6.0 does not start on a missing backendAuth file: the key must be in the Secret, and the Secret
+    // agentgateway does not start on a missing backendAuth file (1.6.0 as 1.9.0): the key must be in the Secret, and the Secret
     // mounted without `items`, so every one of its keys is a file.
     assert.ok(upstreamCredentials, 'upstream-credentials is rendered')
     assert.ok(Object.hasOwn(upstreamCredentials.stringData ?? {}, 'xiaomi'), 'upstream-credentials has stringData.xiaomi')
@@ -279,7 +278,7 @@ describe('the xiaomi route on agentgateway 1.6.0', () => {
   it('the access log names the route and the execution, never the key', () => {
     const text = gw.log.join('')
     const lines = text.split('\n')
-    assert.ok(lines.some((l) => (l.includes('route=default/xiaomi ') || l.endsWith('route=default/xiaomi')) && l.includes('jwt.sub=agora ')), 'route=default/xiaomi, jwt.sub')
+    assert.ok(lines.some((l) => (l.includes('route=default/xiaomi ') || l.endsWith('route=default/xiaomi')) && l.includes('jwt.sub="agora ')), 'route=default/xiaomi, jwt.sub')
     assert.ok(!text.includes(KEY) && !text.includes(ROTATED), 'no key in the log')
   })
 })

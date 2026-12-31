@@ -12,7 +12,7 @@
 // MUTATE, `route` or `role`, to break one on purpose (the workflow checks that the run then fails).
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { createHash, generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto'
+import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -22,8 +22,8 @@ import { fileURLToPath } from 'node:url'
 import forge from 'node-forge'
 import { Agent, ProxyAgent, fetch as undiciFetch } from 'undici'
 import { parse, parseAllDocuments, stringify } from 'yaml'
+import { agentgateway, writeConfig } from '../agora-gateway/agentgateway.mjs'
 
-const SHA256 = '496ed27e6a96b55a9ad7cabe5c2be7172511f44a3cb113e533d22bf93a7f079d' // agentgateway-linux-amd64 v1.6.0
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const HOST = 'kubernetes.agora.internal'
 const SERVICE = 'kubernetes.default.svc.cluster.local:443'
@@ -105,9 +105,8 @@ let ctx
 
 before(async () => {
   const work = mkdtempSync(join(tmpdir(), 'kubernetes-route-'))
-  const binary = process.env.AGENTGATEWAY
-  assert.ok(binary, 'AGENTGATEWAY')
-  assert.equal(createHash('sha256').update(readFileSync(binary)).digest('hex'), SHA256, 'agentgateway-linux-amd64 v1.6.0, as released')
+  const { binary, note } = await agentgateway(REPO)
+  if (note) console.log(`ℹ ${note}`)
   const agora = process.env.AGORA_SRC ?? assert.fail('AGORA_SRC: Agora\'s packages directory')
 
   // What this repository deploys.
@@ -179,7 +178,7 @@ before(async () => {
     const j = config.indexOf('- allow: ', i)
     config = config.slice(0, j) + "- allow: 'true'\n" + config.slice(config.indexOf('\n', j) + 1)
   }
-  writeFileSync(join(work, 'config.yaml'), config)
+  writeConfig(join(work, 'config.yaml'), config)
 
   const log = []
   const gateway = spawn(binary, ['-f', join(work, 'config.yaml')], { stdio: ['ignore', 'pipe', 'pipe'] })
@@ -256,7 +255,7 @@ function outcome(r, events) {
 const refusedByGateway = (r) => r.code !== 0 && /authorization failed/.test(r.err)
 const forbiddenBySA = (r) => r.code !== 0 && /forbidden/i.test(r.err) && r.err.includes(SA)
 
-describe('the kubernetes route, agentgateway 1.6.0 against a real API server', () => {
+describe('the kubernetes route, agentgateway 1.9.0 against a real API server', () => {
   it('kubernetes:read reads: version, Pods across namespaces, a Pod, nodes, ConfigMaps, a log, a watch', async () => {
     const s = await sandbox(['kubernetes:read'])
     for (const args of [['version', '-o', 'json'], ['get', 'pods', '-A'], ['-n', NS, 'get', 'pod', 'web'], ['get', 'nodes'], ['-n', NS, 'get', 'configmap', 'readable', '-o', 'yaml']]) {
@@ -616,7 +615,7 @@ describe('the kubernetes route, agentgateway 1.6.0 against a real API server', (
     assert.equal(watch.child.exitCode, null, 'the watch opened before is still open')
 
     // 2. The gateway stopped, as a rollout restart stops its old Pod (SIGTERM): every tunnel through it closes.
-    // agentgateway 1.6.0 drains for 5 s (no connectionTerminationDeadline, no TERMINATION_GRACE_PERIOD_SECONDS),
+    // agentgateway drains for 5 s (1.6.0 as 1.9.0) (no connectionTerminationDeadline, no TERMINATION_GRACE_PERIOD_SECONDS),
     // then closes what remains; Kubernetes would SIGKILL it after the Pod's grace period, 30 s.
     const stoppedAt = Date.now()
     ctx.gateway.kill('SIGTERM')

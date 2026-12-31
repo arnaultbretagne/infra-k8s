@@ -14,9 +14,11 @@ Run by `.github/workflows/agora-gateway-previews-e2e.yml`. The setup:
   - the preview's app is a test app that answers with what it received;
   - the ConfigMap `preview-gateway-identities` comes from `kubectl kustomize infrastructure/configs/previews`.
 - **On the runner:**
-  - the agentgateway 1.6.0 release binary on the gateway-config of `kubectl kustomize apps/agora-gateway`;
+  - the agentgateway 1.9.0 release binary (`tests/agora-gateway/agentgateway.mjs`) on the gateway-config of `kubectl kustomize apps/agora-gateway`;
   - tokens from Agora's GrantSigner, carried by Agora's bridge (`outbound.ts`), at a pinned commit of the contract's branch;
-  - an `/etc/hosts` entry pointing the preview's name at kind's Traefik;
+  - an `/etc/hosts` entry pointing the preview's name at kind's Traefik, 127.0.0.1: the one address that differs from the cluster's (the node's public one), so the
+    test's copy of the configuration sets `config.backend.allowDynamicLoopback: true`, which agentgateway 1.7.0 and later
+    need to send a dynamic backend there; the test first checks that the deployed configuration never sets it;
   - the gateway's roots are the runner's plus the test CA (`SSL_CERT_FILE`).
 - **Not here:** Cilium (the network policies are not exercised), the node's hairpin to Traefik, and the real Pocket-ID.
 
