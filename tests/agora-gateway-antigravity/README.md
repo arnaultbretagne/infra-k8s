@@ -8,7 +8,7 @@ antigravity pool or the offer changes.
   Only the files it reads, its ports, and the backends of the routes under test (`antigravity`,
   `antigravity-userinfo`, `anthropic`, `chatgpt`, `internet`) are moved to local ones: a stand-in for Google
   that records the `Authorization` each request arrives with.
-- **The gateway:** the agentgateway 1.6.0 release binary, its sha256 checked.
+- **The gateway:** the agentgateway 1.9.0 release binary, the version `apps/agora-gateway/gateway.yaml` deploys, its sha256 checked (`tests/agora-gateway/agentgateway.mjs`).
 - **The tokens:** signed by Agora's own `GrantSigner` at afdf6f6 (`packages/credentials/src/grants.ts`, the commit
   that brought `antigravity`), with a key made for the run. No real secret.
 
@@ -22,7 +22,7 @@ antigravity pool or the offer changes.
 | No profile, `anthropic`, `chatgpt`, `internet` alone; a token used from another address | 403 on both routes. |
 | The access token swapped as the kubelet swaps `..data` | The next request carries the new one, no restart (C73). |
 | Every case | The gateway's files as the Deployment gives them: the Secret mounted as the kubelet mounts it, then the Deployment's own init container `antigravity-login` run as deployed, which makes `antigravity/login` a link to the Secret's directory, or a directory with an empty file. A link to the file itself was tried first: the kubelet's update was not seen through it. |
-| The login's Secret empty (as Flux creates it), or absent | The gateway starts; `anthropic`, `chatgpt`, `internet` answer as before; agy's routes send an empty Bearer, never the placeholder. Empty, then filled: used with no restart. Absent, then back: used after a restart. Without the init container, agentgateway 1.6.0 does not start on a missing file (`read resource file …: No such file or directory`, seen on this test's first run). |
+| The login's Secret empty (as Flux creates it), or absent | The gateway starts; `anthropic`, `chatgpt`, `internet` answer as before; agy's routes send an empty Bearer, never the placeholder. Empty, then filled: used with no restart. Absent, then back: used after a restart. Without the init container, agentgateway does not start on a missing file, 1.6.0 as 1.9.0 (`read resource file …: No such file or directory`, seen on this test's first run). |
 | The access log | Route `antigravity` / `antigravity-userinfo`, the execution. |
 
 `antigravity-refresher.test.mjs` runs the refresher's script as `apps/agora-gateway/antigravity-refresher.yaml`
@@ -38,5 +38,5 @@ Locally (linux-amd64, Node 24, kubectl): `bash ci.sh`, or with your own binary a
 
 ```sh
 npm ci
-AGENTGATEWAY=/path/to/agentgateway-1.6.0 AGORA_GRANTS=/path/to/agora/packages/credentials/src/grants.ts npm test
+AGENTGATEWAY=/path/to/agentgateway-1.9.0 AGORA_GRANTS=/path/to/agora/packages/credentials/src/grants.ts npm test
 ```

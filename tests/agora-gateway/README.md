@@ -6,7 +6,7 @@ or Pocket-ID, runs the real thing:
 
 - **The configuration deployed:** `kubectl kustomize apps/agora-gateway`, its `gateway-config`. Only these are
   moved to local ones: the files it reads, its ports, and the vault Service's address.
-- **The gateway:** the agentgateway 1.6.0 release binary, its sha256 checked.
+- **The gateway:** the agentgateway 1.9.0 release binary, the version `apps/agora-gateway/gateway.yaml` deploys, its sha256 checked (`tests/agora-gateway/agentgateway.mjs`).
 - **The tokens:** signed by Agora's own `GrantSigner` (`packages/credentials/src/grants.ts` at `AGORA_REF`),
   so the grants have the form the contract gives them (`docs/specs/credentials.md` on arnaultbretagne/agora,
   "The vault").
@@ -82,5 +82,5 @@ Locally (linux-amd64, Node 24):
 
 ```sh
 cd tests/agora-gateway && npm ci
-AGENTGATEWAY=/path/to/agentgateway-1.6.0 AGORA_GRANTS=/path/to/agora/packages/credentials/src/grants.ts npm test
+AGENTGATEWAY=/path/to/agentgateway-1.9.0 AGORA_GRANTS=/path/to/agora/packages/credentials/src/grants.ts npm test
 ```

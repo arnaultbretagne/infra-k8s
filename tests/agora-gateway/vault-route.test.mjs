@@ -11,7 +11,7 @@
 // binary; KUBECTL, kubectl (default `kubectl`).
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto'
+import { generateKeyPairSync, randomUUID, sign } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -24,8 +24,8 @@ import express from 'express'
 import forge from 'node-forge'
 import { ProxyAgent } from 'undici'
 import { parse, parseAllDocuments } from 'yaml'
+import { agentgateway, writeConfig } from './agentgateway.mjs'
 
-const SHA256 = '496ed27e6a96b55a9ad7cabe5c2be7172511f44a3cb113e533d22bf93a7f079d' // agentgateway-linux-amd64 v1.6.0
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const UPSTREAM = 'http://obsidian-mcp.obsidian.svc.cluster.local:4000/mcp'
 const VAULT = 'https://vault.bretagne.dev'
@@ -112,9 +112,8 @@ before(async () => {
   const work = mkdtempSync(join(tmpdir(), 'vault-route-'))
 
   // The binary, as released.
-  const binary = process.env.AGENTGATEWAY
-  assert.ok(binary, 'AGENTGATEWAY: the agentgateway 1.6.0 binary')
-  assert.equal(createHash('sha256').update(readFileSync(binary)).digest('hex'), SHA256, 'agentgateway-linux-amd64 v1.6.0, as released')
+  const { binary, note } = await agentgateway(REPO)
+  if (note) console.log(`ℹ ${note}`)
 
   // The configuration this repository deploys.
   const rendered = execFileSync(process.env.KUBECTL ?? 'kubectl', ['kustomize', join(REPO, 'apps/agora-gateway')], { encoding: 'utf8' })
@@ -163,7 +162,7 @@ before(async () => {
   swap('adminAddr: 127.0.0.1:15000', `adminAddr: 127.0.0.1:${adminPort}`)
   swap(UPSTREAM, `http://127.0.0.1:${vaultPort}/mcp`)
   const configFile = join(work, 'config.yaml')
-  writeFileSync(configFile, config)
+  writeConfig(configFile, config)
 
   const vault = await startVault(vaultPort)
   const log = []
@@ -245,10 +244,13 @@ function assertAllowed(result, what) {
   assert.equal(result.json.error, undefined, `${what}: ${result.text}`)
 }
 
+// Since agentgateway 1.7.0 a refusal reads as a name that does not exist, whatever the kind ("unknown resource",
+// crates/agentgateway/src/mcp/mod.rs): a client cannot tell a refused tool from a missing one. 1.6.0 answered
+// `Unknown tool: <name>`. The log keeps the reason (`mcp: authorization denied for tool: <name>`).
 function assertRefusedByGateway(result, kind, name) {
   assert.equal(result.status, 400, `${kind} ${name}: ${result.text}`)
-  assert.equal(result.json.error.code, -32602)
-  assert.equal(result.json.error.message, `Unknown ${kind}: ${name}`)
+  assert.equal(result.json.error.code, -32602, `${kind} ${name}: ${result.text}`)
+  assert.equal(result.json.error.message, 'unknown resource', `${kind} ${name}: ${result.text}`)
 }
 
 /** Until the server has received nothing for 300 ms: the gateway closes its upstream sessions after it answers. */
@@ -271,7 +273,7 @@ async function assertForbidden(profiles, options, request = (s) => s.open()) {
   assert.deepEqual(ctx.vault.seen.slice(before).map((m) => [m.method, m.rpc]), [], 'the server sees nothing')
 }
 
-describe('the vault route on agentgateway 1.6.0', () => {
+describe('the vault route on agentgateway 1.9.0', () => {
   it('vault:read lists and runs the six read tools only; writes, an added tool and the prompt are refused before the server', async () => {
     const s = await sandbox(['vault:read'])
     assertAllowed(await s.open(), 'initialize')
@@ -391,6 +393,6 @@ describe('the vault route on agentgateway 1.6.0', () => {
 
   it('the gateway logs the route, the execution and the tool', () => {
     const lines = ctx.log.join('').split('\n')
-    assert.ok(lines.some((l) => l.includes('route=default/vault') && l.includes('jwt.sub=agora test-vault:read') && l.includes('gen_ai.tool.name=read_note')))
+    assert.ok(lines.some((l) => l.includes('route=default/vault') && l.includes('jwt.sub="agora test-vault:read"') && l.includes('gen_ai.tool.name=read_note')), lines.filter((l) => l.includes('route=default/vault')).slice(-3).join('\n'))
   })
 })

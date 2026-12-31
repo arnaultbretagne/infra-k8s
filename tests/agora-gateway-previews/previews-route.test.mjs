@@ -14,7 +14,7 @@
 // template on the base branch, to show the browser gate unchanged), MUTATE (`route` or `gate`, broken on purpose).
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto'
+import { generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -24,8 +24,8 @@ import { fileURLToPath } from 'node:url'
 import forge from 'node-forge'
 import { Agent, ProxyAgent } from 'undici'
 import { parse, parseAllDocuments, stringify } from 'yaml'
+import { agentgateway, writeConfig } from '../agora-gateway/agentgateway.mjs'
 
-const SHA256 = '496ed27e6a96b55a9ad7cabe5c2be7172511f44a3cb113e533d22bf93a7f079d' // agentgateway-linux-amd64 v1.6.0
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const KUBECTL = process.env.KUBECTL ?? 'kubectl'
 const MUTATE = process.env.MUTATE ?? ''
@@ -35,7 +35,7 @@ const P = `${APP}-pr${PR}`
 const NS = `pv-${P}`
 const HOST = `pr-${PR}-${APP}.preview.bretagne.dev`
 const ISSUER = 'http://issuer.e2e-idp.svc.cluster.local:8080'
-const NODE_IMAGE = 'node:24-alpine@sha256:ebfe2f90462722a7a4de65e91990e97fe0d401c70e0e762c5b53302f905ec1c1'
+const NODE_IMAGE = 'node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33'
 const SANDBOX_AUTHORIZATION = 'Bearer forged-by-the-sandbox'
 
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms))
@@ -111,8 +111,8 @@ let ctx
 
 before(async () => {
   const work = mkdtempSync(join(tmpdir(), 'previews-route-'))
-  const binary = process.env.AGENTGATEWAY
-  assert.equal(createHash('sha256').update(readFileSync(binary)).digest('hex'), SHA256, 'agentgateway-linux-amd64 v1.6.0, as released')
+  const { binary, note } = await agentgateway(REPO)
+  if (note) console.log(`ℹ ${note}`)
 
   // The stand-in issuer's key, and tokens shaped as Pocket-ID 2.18.0 issues a client-credentials token.
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
@@ -250,7 +250,7 @@ http.createServer((req, res) => {
     const j = config.indexOf('- allow: ', i)
     config = config.slice(0, j) + "- allow: 'true'\n" + config.slice(config.indexOf('\n', j) + 1)
   }
-  writeFileSync(join(work, 'config.yaml'), config)
+  writeConfig(join(work, 'config.yaml'), config)
   const log = []
   // The roots a production gateway has, plus the CA that signs kind's Traefik certificate.
   const gateway = spawn(binary, ['-f', join(work, 'config.yaml')], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, SSL_CERT_FILE: join(work, 'roots.pem') } })
@@ -299,7 +299,7 @@ function appSeen() {
   return admin(['-n', NS, 'logs', `deployment/${APP}`]).split('\n').filter((l) => l.startsWith('{"seen":true')).length
 }
 
-describe('the previews route and the gateway gate: agentgateway 1.6.0, Traefik and oauth2-proxy in kind', () => {
+describe('the previews route and the gateway gate: agentgateway 1.9.0, Traefik and oauth2-proxy in kind', () => {
   it('a covered request reaches the app with the gate\'s identity; the app never receives the gateway\'s token nor the sandbox\'s Authorization', async (t) => {
     const s = await sandbox(['previews'])
     const get = await s.request(HOST, '/echo?x=1', { headers: { 'x-forwarded-user': 'forged-by-the-sandbox', 'x-agora-gate': 'forged' } })
@@ -458,6 +458,6 @@ describe('the previews route and the gateway gate: agentgateway 1.6.0, Traefik a
 
   it('the gateway logs the route and the execution', () => {
     const lines = ctx.log.join('').split('\n')
-    assert.ok(lines.some((l) => l.includes('route=default/previews') && l.includes('jwt.sub=agora e2e-previews')))
+    assert.ok(lines.some((l) => l.includes('route=default/previews') && l.includes('jwt.sub="agora e2e-previews')))
   })
 })

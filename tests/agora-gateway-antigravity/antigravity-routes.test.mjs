@@ -12,7 +12,7 @@
 // binary; KUBECTL, kubectl (default `kubectl`).
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto'
+import { generateKeyPairSync, randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer as createHttpServer } from 'node:http'
 import { createServer } from 'node:net'
@@ -23,8 +23,8 @@ import { fileURLToPath } from 'node:url'
 import forge from 'node-forge'
 import { ProxyAgent } from 'undici'
 import { parse, parseAllDocuments, stringify } from 'yaml'
+import { agentgateway, writeConfig } from '../agora-gateway/agentgateway.mjs'
 
-const SHA256 = '496ed27e6a96b55a9ad7cabe5c2be7172511f44a3cb113e533d22bf93a7f079d' // agentgateway-linux-amd64 v1.6.0
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const LOGIN = 'ya29.the-cluster-login'
 const ROTATED = 'ya29.the-next-one'
@@ -102,9 +102,8 @@ const { GrantSigner } = await import(process.env.AGORA_GRANTS ?? assert.fail("AG
  */
 async function startGateway(antigravity) {
   const work = mkdtempSync(join(tmpdir(), 'antigravity-routes-'))
-  const binary = process.env.AGENTGATEWAY
-  assert.ok(binary, 'AGENTGATEWAY: the agentgateway 1.6.0 binary')
-  assert.equal(createHash('sha256').update(readFileSync(binary)).digest('hex'), SHA256, 'agentgateway-linux-amd64 v1.6.0, as released')
+  const { binary, note } = await agentgateway(REPO)
+  if (note) console.log(`ℹ ${note}`)
 
   const [connectPort, readyPort, adminPort, upstreamPort] = [await freePort(), await freePort(), await freePort(), await freePort()]
   const root = join(work, 'etc') + '/'
@@ -138,7 +137,7 @@ async function startGateway(antigravity) {
   const keyFile = join(work, 'grants-key.pem')
   writeFileSync(keyFile, privateKey.export({ type: 'pkcs8', format: 'pem' }))
   const configFile = join(work, 'config.yaml')
-  writeFileSync(configFile, text)
+  writeConfig(configFile, text)
 
   const upstream = await startUpstream(upstreamPort)
   const log = []
@@ -190,7 +189,7 @@ const CLOUDCODE = 'daily-cloudcode-pa.googleapis.com'
 const WWW = 'www.googleapis.com'
 const where = (c) => `${c.method ?? 'GET'} ${c.host}${c.path}`
 
-describe('the antigravity routes on agentgateway 1.6.0, the login present (C71)', () => {
+describe('the antigravity routes on agentgateway 1.9.0, the login present (C71)', () => {
   let gw
   before(async () => { gw = await startGateway('token') })
   after(async () => { await gw?.close() })
@@ -291,12 +290,12 @@ describe('the antigravity routes on agentgateway 1.6.0, the login present (C71)'
   it('the access log names the route and the execution', () => {
     const lines = gw.log.join('').split('\n')
     for (const route of ['antigravity', 'antigravity-userinfo']) {
-      assert.ok(lines.some((l) => (l.includes(`route=default/${route} `) || l.endsWith(`route=default/${route}`)) && l.includes('jwt.sub=agora ')), route)
+      assert.ok(lines.some((l) => (l.includes(`route=default/${route} `) || l.endsWith(`route=default/${route}`)) && l.includes('jwt.sub="agora ')), route)
     }
   })
 })
 
-// agentgateway 1.6.0 exits at start when a file a backendAuth reads is missing ('read resource file …: No such file or
+// agentgateway exits at start when a file a backendAuth reads is missing (1.6.0 as 1.9.0) ('read resource file …: No such file or
 // directory', seen on this test's first run). With antigravity-login, the routes never read the Secret's own file.
 for (const state of ['empty', 'absent']) {
   describe(`the login ${state === 'empty' ? 'as Flux creates it, empty' : 'absent, no Secret at all'}: the gateway starts and the other routes answer as before`, () => {

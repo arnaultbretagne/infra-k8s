@@ -1,11 +1,12 @@
-# Run by the tests workflow from this folder (tests/README.md): agentgateway 1.6.0 as released, checked against
+# Run by the tests workflow from this folder (tests/README.md): agentgateway 1.9.0 as released (the version deployed:
+# tests/agora-gateway/agentgateway.mjs checks it), checked against
 # its sha256. The tokens are signed by the test itself (xiaomi-route.test.mjs): nothing of Agora's is fetched.
 set -euo pipefail
-agentgateway_sha256=496ed27e6a96b55a9ad7cabe5c2be7172511f44a3cb113e533d22bf93a7f079d
+agentgateway_sha256=7116cbf0095f142ed3c614aea80fb6738c917097038282fc30b0e30654d7c72c
 dir="${RUNNER_TEMP:-$(mktemp -d)}/xiaomi"
 mkdir -p "$dir"
 curl -fsSL --retry 5 -o "$dir/agentgateway" \
-  https://github.com/agentgateway/agentgateway/releases/download/v1.6.0/agentgateway-linux-amd64
+  https://github.com/agentgateway/agentgateway/releases/download/v1.9.0/agentgateway-linux-amd64
 echo "$agentgateway_sha256  $dir/agentgateway" | sha256sum -c -
 chmod +x "$dir/agentgateway"
 npm ci --no-audit --no-fund

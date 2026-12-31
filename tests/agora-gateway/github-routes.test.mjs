@@ -12,7 +12,7 @@
 // binary; KUBECTL, kubectl (default `kubectl`).
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { createHash, createPrivateKey, generateKeyPairSync, randomUUID } from 'node:crypto'
+import { createPrivateKey, generateKeyPairSync, randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer as createHttpServer } from 'node:http'
 import { createServer } from 'node:net'
@@ -24,8 +24,8 @@ import { SignJWT } from 'jose'
 import forge from 'node-forge'
 import { ProxyAgent } from 'undici'
 import { parse, parseAllDocuments, stringify } from 'yaml'
+import { agentgateway, writeConfig } from './agentgateway.mjs'
 
-const SHA256 = '496ed27e6a96b55a9ad7cabe5c2be7172511f44a3cb113e533d22bf93a7f079d' // agentgateway-linux-amd64 v1.6.0
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 // What each credential file holds in the test: a name the stand-in can tell apart, as the refresher writes it.
 const TOKENS = { contributor: 'ghs_contributor', reviewer: 'ghs_reviewer', public: 'ghs_public', operator: 'ghp_operator' }
@@ -87,9 +87,8 @@ let ctx
 before(async () => {
   const work = mkdtempSync(join(tmpdir(), 'github-routes-'))
 
-  const binary = process.env.AGENTGATEWAY
-  assert.ok(binary, 'AGENTGATEWAY: the agentgateway 1.6.0 binary')
-  assert.equal(createHash('sha256').update(readFileSync(binary)).digest('hex'), SHA256, 'agentgateway-linux-amd64 v1.6.0, as released')
+  const { binary, note } = await agentgateway(REPO)
+  if (note) console.log(`ℹ ${note}`)
 
   // The configuration this repository deploys.
   const rendered = execFileSync(process.env.KUBECTL ?? 'kubectl', ['kustomize', join(REPO, 'apps/agora-gateway')], { encoding: 'utf8' })
@@ -127,7 +126,7 @@ before(async () => {
   const keyFile = join(work, 'grants-key.pem')
   writeFileSync(keyFile, privateKey.export({ type: 'pkcs8', format: 'pem' }))
   const configFile = join(work, 'config.yaml')
-  writeFileSync(configFile, text)
+  writeConfig(configFile, text)
 
   const stand = await startGitHub(githubPort)
   const log = []
@@ -181,7 +180,7 @@ async function send(profiles, { host = 'api.github.com', path, method = 'GET', h
 const A = 'octo/app'
 const B = 'octo/infra'
 
-describe('the GitHub routes on agentgateway 1.6.0 (C69)', () => {
+describe('the GitHub routes on agentgateway 1.9.0 (C69)', () => {
   it('write: REST and git as the contributor; review: REST, clone and fetch as the reviewer, never a push', async () => {
     const cases = [
       [[`github:${A}:write`], { path: `/repos/${A}` }, 'contributor'],
