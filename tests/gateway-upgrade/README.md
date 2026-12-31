@@ -4,7 +4,7 @@ The Gateway API CRDs and Traefik, moved in kind by the cluster's own Flux, from 
 branch pins and back, with the Gateway and routes of `infrastructure/gateway` serving at every step.
 
 Nothing is restated, only versions change:
-- **Flux** is `clusters/bretagne/flux-system` (v2.9.6 and its patches), without its sync.
+- **Flux** is `clusters/bretagne/flux-system` (v2.10.2 and its patches), without its sync.
 - **The CRDs** come from the `gateway-api` GitRepository of `infrastructure/sources/gateway-api.yaml` (its tag set
   per phase), applied by the `infrastructure-crds` Kustomization of `clusters/bretagne/infrastructure-crds.yaml`
   (its dependency on `infrastructure-sources` aside).
