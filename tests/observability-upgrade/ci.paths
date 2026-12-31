@@ -1,0 +1,10 @@
+# The operator CRDs, the four observability charts and their sources, and the monitoring objects of observability/.
+infrastructure/controllers/prometheus-operator-crds/*
+infrastructure/sources/prometheus-community.yaml
+infrastructure/sources/grafana.yaml
+observability/kube-prometheus-stack.yaml
+observability/blackbox-exporter.yaml
+observability/alloy.yaml
+observability/loki.yaml
+observability/monitors.yaml
+observability/rules.yaml

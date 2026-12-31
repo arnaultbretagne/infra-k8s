@@ -1,0 +1,5 @@
+# The operator CRDs and kube-prometheus-stack (whose hooks own the admission Secret), and the code this test shares.
+infrastructure/controllers/prometheus-operator-crds/*
+infrastructure/sources/prometheus-community.yaml
+observability/kube-prometheus-stack.yaml
+tests/observability-upgrade/*
