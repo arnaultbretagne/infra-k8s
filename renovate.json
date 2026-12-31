@@ -2,7 +2,9 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended"],
   "timezone": "Europe/Paris",
-  "dependencyDashboard": true,
+  "dependencyDashboard": {
+    "enabled": true
+  },
   "labels": ["dependencies"],
   "description": "Behaviour lives here in Git (single source of truth). The Mend app is only the runner — nothing app-specific lives at Mend (all images/charts/k0s are public, no registry creds).",
   "kubernetes": {
@@ -107,6 +109,14 @@
       "datasourceTemplate": "github-releases",
       "depNameTemplate": "oauth2-proxy/oauth2-proxy",
       "extractVersionTemplate": "^v(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "agent-sandbox controller + CRDs, pulled by kustomize from the release asset URL (no manager reads a releases/download URL). A bump is live once Flux reconciles infrastructure/agent-sandbox: it replaces the controller and its CRDs (CRDs are prune-disabled, so a rollback by revert leaves the newer CRD schema in place).",
+      "managerFilePatterns": ["/^infrastructure/agent-sandbox/kustomization\\.yaml$/"],
+      "matchStrings": ["https://github\\.com/kubernetes-sigs/agent-sandbox/releases/download/(?<currentValue>v[0-9]+\\.[0-9]+\\.[0-9]+)/"],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "kubernetes-sigs/agent-sandbox"
     }
   ],
   "packageRules": [
