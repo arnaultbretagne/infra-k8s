@@ -1,8 +1,12 @@
 # cnpg-barman
 
 That the CloudNativePG operator and the Barman Cloud plugin pinned in
-`infrastructure/controllers/cloudnativepg/` archive WAL and recover from it, through every pairing a Flux rollout of
-those pins goes through. Nothing else does before merge: the restore drills (`apps/*/restore-test.yaml`) run
+`infrastructure/controllers/cloudnativepg/` archive WAL through each of the three pairings a Flux rollout of those
+pins goes through (the pair before the pins, the pinned operator with the old plugin, the pins), and that the two
+pairings with the pinned operator also recover a new Cluster from the object store. The pair before the pins is
+checked for archiving only: it is what runs today.
+
+Nothing else tests the pinned pairings before merge: the restore drills (`apps/*/restore-test.yaml`) run
 `barman-cloud-restore` directly, and a `data: restore` preview uses the operator already on the cluster.
 
 `ci.sh`, on a disposable kind cluster (Kubernetes 1.36.4, the cluster's):

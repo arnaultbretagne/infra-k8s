@@ -1,6 +1,7 @@
 # Run by the tests workflow from this folder (README.md). A disposable kind cluster: the CloudNativePG and
-# Barman Cloud plugin charts pinned in infrastructure/controllers/cloudnativepg/, with their values, archive
-# WAL and recover from it, through each pairing a Flux rollout of those pins goes through.
+# Barman Cloud plugin charts pinned in infrastructure/controllers/cloudnativepg/, with their values. The three
+# pairings a Flux rollout of those pins goes through archive WAL; the two with the pinned operator (old plugin,
+# then pinned plugin) also recover a new Cluster from the object store.
 set -euo pipefail
 
 # Tools, checked against their sha256 (the previews e2e pins the same kind, node image and helm).
@@ -165,4 +166,4 @@ ok "plugin upgrade: $P rolled to sidecar $sidecar"
 archived "$P" "pins"
 recovered pins
 
-echo "ℹ every pairing archived WAL and recovered from it"
+echo "ℹ all three pairings archived WAL; the two with the pinned operator (old plugin, pinned plugin) recovered from it"
