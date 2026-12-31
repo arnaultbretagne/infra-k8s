@@ -1,0 +1,45 @@
+# A throwaway S3 for the test: RustFS, as the plugin's own e2e runs it (test/e2e/internal/objectstore/s3.go),
+# on an emptyDir. barman-cloud creates the bucket.
+apiVersion: v1
+kind: Secret
+metadata: {name: s3}
+stringData:
+  ACCESS_KEY_ID: s3accesskey
+  ACCESS_SECRET_KEY: s3secretkey
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: s3}
+spec:
+  selector: {matchLabels: {app: s3}}
+  template:
+    metadata: {labels: {app: s3}}
+    spec:
+      initContainers:
+        - name: init-permissions
+          image: docker.io/library/busybox@sha256:fd7dc98638c8e305f4dc34e979f1c0fdfdcaeb0fbf8fcff77ae834b6da3d7e6e
+          command: [sh, -c, "mkdir -p /data/rustfs /logs/rustfs && chmod 0777 /data/rustfs /logs/rustfs"]
+          volumeMounts: [{name: data, mountPath: /data}, {name: logs, mountPath: /logs}]
+      containers:
+        - name: s3
+          image: docker.io/rustfs/rustfs@sha256:bffcab0c9d647aab0055d1c69d340b202d0909966b385932d4ead1aeb7602858
+          command: [/usr/bin/rustfs]
+          ports: [{containerPort: 9000}]
+          env:
+            - {name: RUSTFS_ADDRESS, value: ":9000"}
+            - {name: RUSTFS_VOLUMES, value: /data/rustfs}
+            - {name: RUSTFS_REGION, value: us-east-1}
+            - {name: RUSTFS_CONSOLE_ENABLE, value: "false"}
+            - {name: RUSTFS_OBS_LOG_DIRECTORY, value: /logs/rustfs}
+            - {name: RUSTFS_ACCESS_KEY, valueFrom: {secretKeyRef: {name: s3, key: ACCESS_KEY_ID}}}
+            - {name: RUSTFS_SECRET_KEY, valueFrom: {secretKeyRef: {name: s3, key: ACCESS_SECRET_KEY}}}
+          readinessProbe: {tcpSocket: {port: 9000}, periodSeconds: 2}
+          volumeMounts: [{name: data, mountPath: /data}, {name: logs, mountPath: /logs}]
+      volumes: [{name: data, emptyDir: {}}, {name: logs, emptyDir: {}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: s3}
+spec:
+  selector: {app: s3}
+  ports: [{port: 9000, targetPort: 9000}]

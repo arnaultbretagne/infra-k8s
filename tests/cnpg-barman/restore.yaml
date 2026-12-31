@@ -1,0 +1,16 @@
+# Recovered from pg's base backup and archived WAL, as apps/pocket-id/cluster.yaml bootstraps. NAME is
+# replaced by ci.sh.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata: {name: NAME}
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:17.4
+  storage: {size: 1Gi}
+  bootstrap:
+    recovery: {source: origin}
+  externalClusters:
+    - name: origin
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters: {barmanObjectName: store, serverName: pg}
