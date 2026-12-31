@@ -19,7 +19,7 @@ yq 'select(.kind == "CustomResourceDefinition")
 names=("$@")
 [ ${#names[@]} -gt 0 ] || mapfile -t names < <(yq -N '.metadata.name' "$dir/owned.yaml")
 for name in "${names[@]}"; do
-  yq "select(.metadata.name == \"$name\")" "$dir/owned.yaml" | grep -q . || { echo "no CRD $name in $version" >&2; exit 1; }
+  [ -n "$(yq "select(.metadata.name == \"$name\")" "$dir/owned.yaml")" ] || { echo "no CRD $name in $version" >&2; exit 1; }
   # kubectl replace takes the live resourceVersion when the manifest has none.
   yq "select(.metadata.name == \"$name\")" "$dir/owned.yaml" | "$kubectl" replace -f -
 done

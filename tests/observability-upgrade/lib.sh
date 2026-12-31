@@ -74,6 +74,11 @@ cluster() { # name
   trap "kind delete cluster --name $1 >/dev/null 2>&1 || true" EXIT
   # What the other layers provide: the namespaces, the local-path StorageClass (kind runs the same provisioner as
   # infrastructure/configs, under another class name), and the SOPS Secrets the values name, with stand-in values.
+  # Flux's CRDs, as clusters/bretagne/flux-system installs them: kube-state-metrics' values watch them.
+  yq 'select(.kind == "CustomResourceDefinition")' "$repo/clusters/bretagne/flux-system/gotk-components.yaml" \
+    | "$kubectl" apply --server-side -f - >/dev/null
+  # The directory host scripts write node-exporter's textfiles to (bootstrap/grub-guard).
+  docker exec "$1-control-plane" mkdir -p /var/lib/node_exporter/textfile
   "$kubectl" create namespace flux-system >/dev/null
   "$kubectl" create namespace observability >/dev/null
   "$kubectl" apply -f - >/dev/null <<'EOF'

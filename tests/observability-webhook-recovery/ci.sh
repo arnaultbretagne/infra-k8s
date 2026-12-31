@@ -39,16 +39,20 @@ step "the admission Secret lost: the pre-upgrade hook deleted it and did not rec
 "$kubectl" -n observability delete secret kps-admission >/dev/null
 detects "the Secret gone" secret
 # The running operator keeps the certificate it loaded, so admission goes on until it restarts.
-if out=$("$lib/live-check.sh" webhook); then info "the running operator still answers the webhook with the certificate it loaded"
+if out=$("$lib/live-check.sh" webhook); then info "the running operator still serves the webhook with the certificate it loaded"
 else info "the webhook already fails:"; sed 's/^/    /' <<<"$out"; fi
 "$kubectl" -n observability rollout restart deploy/kps-operator >/dev/null
 until_pod 120 '.status.phase == "Pending" or any(.status.containerStatuses[]?; .state.waiting.reason == "ContainerCreating")' \
   "a restarted operator cannot start without the Secret"
 pod=$(operator_pod | jq -r .metadata.name)
-"$kubectl" -n observability get events --field-selector "involvedObject.name=$pod,reason=FailedMount" -o json \
-  | jq -e '[.items[] | select(.message | test("kps-admission"))] | length > 0' >/dev/null \
-  && ok "its events say FailedMount on kps-admission (how it shows: kubectl -n observability get events --field-selector reason=FailedMount)" \
-  || ko "no FailedMount event naming kps-admission on $pod"
+deadline=$(( $(date +%s) + 120 )); event=
+while [ -z "$event" ] && [ "$(date +%s)" -lt "$deadline" ]; do
+  event=$("$kubectl" -n observability get events --field-selector "involvedObject.name=$pod,reason=FailedMount" -o json \
+    | jq -r '[.items[] | select(.message | test("kps-admission")) | .message][0] // empty')
+  [ -n "$event" ] || sleep 5
+done
+[ -n "$event" ] && ok "its events say FailedMount (kubectl -n observability get events --field-selector reason=FailedMount): $(cut -c1-160 <<<"$event")" \
+  || ko "no FailedMount event naming kps-admission on $pod within 120s"
 
 step "recovery: the HelmRelease upgraded again, hooks included (flux reconcile helmrelease kube-prometheus-stack -n observability --force)"
 kps_release "$to_kps"
@@ -66,16 +70,26 @@ check webhook
 check targets "$work/targets.json"
 
 step "rollback on that fresh Secret without deleting it first: operator $from_op cannot start"
-helm upgrade kube-prometheus-stack kube-prometheus-stack --repo "$pc_repo" --version "$FROM_KPS" -n observability \
-  -f "$work/values-kube-prometheus-stack.yaml" "${from_kps_args[@]}" > "$work/helm-no-wait.txt" 2>&1 || { cat "$work/helm-no-wait.txt"; ko "helm upgrade $FROM_KPS"; }
+# Without --wait: the operator is expected not to come up. The chart's own post-upgrade hook fails too: its certgen
+# (1.8.9) patches the webhooks from the Secret's `ca` entry, which a fresh kubernetes.io/tls Secret does not have.
+if helm upgrade kube-prometheus-stack kube-prometheus-stack --repo "$pc_repo" --version "$FROM_KPS" -n observability \
+    -f "$work/values-kube-prometheus-stack.yaml" "${from_kps_args[@]}" > "$work/helm-no-wait.txt" 2>&1; then
+  info "helm upgrade $FROM_KPS succeeded"
+elif grep -q 'post-upgrade hooks failed' "$work/helm-no-wait.txt"; then
+  ok "helm upgrade $FROM_KPS fails on its post-upgrade hook (kps-admission-patch), as a HelmRelease would"
+  "$kubectl" -n observability logs job/kps-admission-patch --tail=2 2>/dev/null | sed 's/^/    ℹ /' || true
+else
+  ko "helm upgrade $FROM_KPS:"; sed 's/^/    /' "$work/helm-no-wait.txt"
+fi
 until_pod 180 ".spec.containers[0].image | endswith(\"v$from_op\")" "the $from_op operator pod created"
 until_pod 180 'any(.status.containerStatuses[]?; .restartCount > 0 or .state.waiting.reason == "CrashLoopBackOff")' \
   "operator $from_op crash-loops on the fresh Secret"
 pod=$(operator_pod | jq -r .metadata.name)
-"$kubectl" -n observability logs "$pod" --previous 2>/dev/null | grep -qi 'cert' \
-  && info "its log: $("$kubectl" -n observability logs "$pod" --previous 2>/dev/null | grep -i cert | tail -n 1 | cut -c1-200)"
-"$lib/live-check.sh" secret | grep -q '^✖ secret: lacks what the deployed operator reads' \
-  && ok "live-check secret reports the Secret lacks what operator $from_op reads" || ko "live-check secret did not report the missing entries"
+log=$("$kubectl" -n observability logs "$pod" --previous 2>&1 || true)
+info "its log: $(grep -i 'cert' <<<"$log" | tail -n 1 | cut -c1-220)"
+out=$("$lib/live-check.sh" secret || true)
+grep -q '^✖ secret: lacks what the deployed operator reads' <<<"$out" \
+  && ok "live-check secret reports the Secret lacks what operator $from_op reads" || { ko "live-check secret did not report the missing entries:"; sed 's/^/    /' <<<"$out"; }
 
 step "rollback on a fresh Secret as README.md says: delete it, reconcile again, restart the operator"
 "$kubectl" -n observability delete secret kps-admission >/dev/null

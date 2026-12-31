@@ -91,7 +91,7 @@ targets() { # snapshot file
     return
   fi
   ok "targets: every pool of the snapshot discovered with as many targets, none newly down ($(jq '[.[].up] | add' <<<"$inv")/$(jq '[.[].total] | add' <<<"$inv") up)"
-  jq -rn --slurpfile was "$1" --argjson now "$inv" '$now | keys[] | select(($was[0] | has(.)) | not) | "ℹ   new pool: \(.)"'
+  jq -rn --slurpfile was "$1" --argjson now "$inv" '$now | keys[] as $k | select($was[0] | has($k) | not) | "ℹ   new pool: \($k)"'
 }
 
 crds() { # operator version, without the v
@@ -160,8 +160,9 @@ EOF
   # its rejection shows the webhook was called.
   if out=$(sed 's/EXPR/sum(/' <<<"$rule" | "$kubectl" create --dry-run=server -f - 2>&1); then
     ko "webhook: an invalid PrometheusRule was admitted: the webhook was not called (unreachable or untrusted)"
-  elif grep -q 'denied the request' <<<"$out"; then
-    ok "webhook: an invalid PrometheusRule is denied by the operator's webhook"
+  elif grep -qE 'could not parse expression|denied the request' <<<"$out"; then
+    # The CRD schema does not parse PromQL: a parse error can only come from the operator's webhook.
+    ok "webhook: an invalid PrometheusRule is denied by the operator's webhook ($(grep -oE 'could not parse expression[^,]*|denied the request' <<<"$out" | head -n 1))"
   else
     ko "webhook: the dry-run failed without the webhook's denial: $out"
   fi
@@ -197,6 +198,10 @@ workloads() { # operator version
     | "\($p)/\(.name) \(.lastState.terminated.reason) at \(.lastState.terminated.finishedAt)"' <<<"$pods")
   [ -z "$out" ] && ok "pods: no container terminated in the last hour (OOMKilled, Error, ...)" \
     || ko "pods: containers terminated in the last hour: $(paste -sd';' <<<"$out")"
+  while read -r container _; do
+    [ -n "$container" ] || continue
+    info "  ${container}, its last log lines before: $("$kubectl" -n "$ns" logs "${container%%/*}" -c "${container#*/}" --previous --tail=3 2>&1 | tr '\n' ' ' | cut -c1-300)"
+  done <<<"$out"
 
   out=$(jq -r '.items[] | select(.metadata.name | startswith("kps-operator-")) | .spec.containers[0].image' <<<"$pods" | sort -u)
   [ "$out" = "quay.io/prometheus-operator/prometheus-operator:v$1" ] && ok "operator: $out" \
@@ -226,6 +231,25 @@ workloads() { # operator version
     || ko "alertmanager: $(head -c 300 <<<"$out")"
   out=$(proxy grafana:80 /api/health) && jq -e '.database == "ok"' <<<"$out" >/dev/null \
     && ok "grafana: /api/health database ok ($(jq -r .version <<<"$out"))" || ko "grafana: $(head -c 300 <<<"$out")"
+  # Dashboards Grafana holds, asked from its dashboard sidecar with the credentials that sidecar is given; at least
+  # one per dashboard file of the ConfigMaps it watches. The reload call can fail while Grafana starts: the file
+  # provider rescans every 30s, so what counts is what is loaded.
+  local want have
+  if ! want=$("$kubectl" get configmaps -A -l grafana_dashboard=1 -o json 2>&1); then ko "grafana: $want"
+  else
+    want=$(jq '[.items[].data // {} | keys[] | select(endswith(".json"))] | length' <<<"$want")
+    if have=$("$kubectl" -n "$ns" exec deploy/grafana -c grafana-sc-dashboard -- python -c '
+import base64, json, os, urllib.request
+user = os.environ.get("GRAFANA_API_USERNAME") or os.environ["REQ_USERNAME"]
+password = os.environ.get("GRAFANA_API_PASSWORD") or os.environ["REQ_PASSWORD"]
+request = urllib.request.Request("http://localhost:3000/api/search?type=dash-db&limit=5000")
+request.add_header("Authorization", "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode())
+print(len(json.load(urllib.request.urlopen(request, timeout=10))))' 2>&1) && [ "$have" -ge "$want" ] 2>/dev/null; then
+      ok "grafana: $have dashboards loaded, for $want dashboard files in labelled ConfigMaps"
+    else
+      ko "grafana: dashboards loaded: $(head -c 300 <<<"$have"), at least $want expected"
+    fi
+  fi
   if out=$("$kubectl" -n "$ns" logs deploy/grafana -c grafana-sc-dashboard 2>&1); then
     info "grafana: dashboard sidecar log, last reload: $(grep -E 'sidecar-reload|reload' <<<"$out" | tail -n 1 | cut -c1-160)"
   else

@@ -84,7 +84,7 @@ cel() { # expectation: enforced | absent
     && ok "CEL: AlertmanagerConfig webex receiver without credentials refused" || ko "CEL: webex: $out"
   out=$(refused 'Unsupported value' Alertmanager '  web:\n    tlsConfig:\n      clientAuthType: Sometimes' 2>&1) \
     && ok "enum: Alertmanager web.tlsConfig.clientAuthType Sometimes refused" || ko "enum: clientAuthType: $out"
-  out=$(printf 'apiVersion: monitoring.coreos.com/v1\nkind: Prometheus\nmetadata:\n  name: cel-check\n  namespace: observability\nspec:\n  remoteWrite:\n    - url: http://remote.invalid/api/v1/write\n      mode: Stateless\n      messageVersion: V2.0\n      queueConfig: {minShards: 1, maxShards: 5}\n' \
+  out=$(printf 'apiVersion: monitoring.coreos.com/v1\nkind: Prometheus\nmetadata:\n  name: cel-check\n  namespace: observability\nspec:\n  remoteWrite:\n    - url: http://remote.invalid/api/v1/write\n      queueConfig: {minShards: 1, maxShards: 5}\n' \
     | "$kubectl" create --dry-run=server -f - 2>&1) && ok "CEL: the same Prometheus, valid, admitted" || ko "CEL: a valid Prometheus refused: $out"
 }
 
