@@ -63,6 +63,7 @@ until_ok() {
 psql_on() { kubectl -n test exec "$1" -c postgres -- psql -XtAq -v ON_ERROR_STOP=1 -c "$2"; }
 primary() { kubectl -n test get clusters.postgresql.cnpg.io "$1" -o jsonpath='{.status.currentPrimary}'; }
 ready() { [ "$(kubectl -n test get clusters.postgresql.cnpg.io "$1" -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}')" = True ]; }
+plugin_sidecar() { kubectl -n cnpg-system get configmap -o json | yq -p json -e '[.items[].data.SIDECAR_IMAGE | select(. != null)][0]'; }
 image_of() { kubectl -n test get pod "$1" -o json | yq -p json -e "[(.spec.initContainers[], .spec.containers[]) | select(.name == \"$2\") | .image][0]"; }
 
 kind create cluster --name cnpg-barman --image "$KIND_NODE_IMAGE" --wait 180s
@@ -114,18 +115,29 @@ EOF
   ok "$stage: base backup completed"
   archived "$(primary pg)" "after-backup-$stage"
   want=$(psql_on "$(primary pg)" "select string_agg(step, ',' order by step) from t")
+  local sidecar seen="" jobs="" j deadline=$((SECONDS + 600))
+  sidecar=$(plugin_sidecar)
   sed "s/NAME/restore-$stage/" restore.yaml | kubectl -n test apply -f - >/dev/null
-  until_ok 600 "Cluster restore-$stage ready" ready "restore-$stage"
+  # Watched while it bootstraps: once recovered, CNPG replaces the Pod with a plain instance Pod.
+  until ready "restore-$stage"; do
+    [ $SECONDS -lt $deadline ] || fail "timed out: Cluster restore-$stage ready"
+    if [ -z "$seen" ]; then
+      seen=$(kubectl -n test get pod "restore-$stage-1" -o json 2>/dev/null \
+        | yq -p json '[.spec.initContainers[] | .name + "=" + .image] | join(" ")' 2>/dev/null) || seen=""
+    fi
+    j=$(kubectl -n test get jobs -o name 2>/dev/null) || j=""
+    [ -z "$j" ] || jobs="$jobs $j"
+    sleep 2
+  done
+  echo "ℹ $stage: restore-$stage-1 bootstrapped with init containers: ${seen:-none seen}"
+  [[ " $seen " == *" bootstrap-instance="* ]] || fail "$stage: restore-$stage-1 did not bootstrap in a bootstrap-instance init container"
+  [[ " $seen " == *" plugin-barman-cloud=$sidecar "* ]] || fail "$stage: restore-$stage-1 did not run the $sidecar sidecar during recovery"
+  [ -z "$jobs" ] || fail "$stage: bootstrap Job(s) seen:$jobs"
   local rp got
   rp=$(primary "restore-$stage")
   got=$(psql_on "$rp" "select string_agg(step, ',' order by step) from t")
   [ "$got" = "$want" ] || fail "$stage: restore-$stage holds '$got', the source '$want'"
-  ok "$stage: restore-$stage recovered every row ($got) with $(image_of "$rp" plugin-barman-cloud)"
-  # CNPG 1.31: the recovery ran in the instance Pod's init container, with no bootstrap Job.
-  kubectl -n test get pod "$rp" -o jsonpath='{.spec.initContainers[*].name}' | grep -qw bootstrap-instance \
-    || fail "$stage: $rp has no bootstrap-instance init container"
-  [ -z "$(kubectl -n test get jobs -o name)" ] || fail "$stage: a bootstrap Job exists: $(kubectl -n test get jobs -o name)"
-  ok "$stage: recovered in $rp's bootstrap-instance init container, no Job"
+  ok "$stage: restore-$stage recovered every row ($got), in restore-$stage-1's bootstrap-instance init container with sidecar $sidecar, no Job"
   kubectl -n test delete clusters.postgresql.cnpg.io "restore-$stage" --wait=true >/dev/null
 }
 
@@ -145,7 +157,7 @@ recovered mixed
 
 # 3. The plugin upgrade: the pins.
 helm upgrade plugin-barman-cloud cnpg/plugin-barman-cloud -n cnpg-system --version "$PLUGIN_CHART" -f "$dir/plugin.yaml" --wait --timeout 5m
-sidecar=$(kubectl -n cnpg-system get configmap -o json | yq -p json -e '[.items[].data.SIDECAR_IMAGE | select(. != null)][0]')
+sidecar=$(plugin_sidecar)
 until_ok 420 "pg rolled to $sidecar" bash -c "[ \"\$(kubectl -n test get pod \$(kubectl -n test get clusters.postgresql.cnpg.io pg -o jsonpath='{.status.currentPrimary}') -o json | yq -p json '[(.spec.initContainers[], .spec.containers[]) | select(.name == \"plugin-barman-cloud\") | .image][0]')\" = '$sidecar' ]"
 until_ok 300 "Cluster pg ready after the plugin upgrade" ready pg
 P=$(primary pg)
