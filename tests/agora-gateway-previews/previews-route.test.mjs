@@ -245,6 +245,11 @@ http.createServer((req, res) => {
   swap('- port: 3000', `- port: ${connectPort}`)
   swap('readinessAddr: 0.0.0.0:15021', `readinessAddr: 127.0.0.1:${readyPort}`)
   swap('adminAddr: 127.0.0.1:15000', `adminAddr: 127.0.0.1:${adminPort}`)
+  // The one address that differs: in the cluster the preview's name resolves to the node's public address, here
+  // (/etc/hosts) to kind's Traefik on 127.0.0.1, which a dynamic backend may not reach since agentgateway 1.7.0
+  // ("backend not allowed") unless this is set. The cluster's configuration never sets it: checked first.
+  assert.ok(!/allowDynamicLoopback/.test(config), 'the deployed configuration lets no dynamic backend reach loopback')
+  swap('  readinessAddr: ', '  backend: { allowDynamicLoopback: true }\n  readinessAddr: ')
   if (MUTATE === 'route') {
     const i = config.indexOf('- name: previews')
     const j = config.indexOf('- allow: ', i)
