@@ -7,6 +7,10 @@
 # 2. Apps (CNPG PodMonitor, future ServiceMonitors) can rely on the CRDs
 #    existing regardless of the observability stack's state.
 # Version must track kube-prometheus-stack's operator appVersion (same appVersion in both charts' Chart.yaml): apply the CRDs first, then the stack.
+# 34.0.0 <-> kube-prometheus-stack 96.14.1: both appVersion v0.96.0.
+# Rollback: this HelmRelease does not set crds: Skip, and the chart ships the CRDs as templates,
+# so a lower version here re-applies the older CRDs. 32.0.1 -> 34.0.0 only adds fields (no
+# served/storage version change), so going back prunes only fields nothing in this repo sets.
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
@@ -17,7 +21,7 @@ spec:
   chart:
     spec:
       chart: prometheus-operator-crds
-      version: "32.0.1"
+      version: "34.0.0"
       sourceRef:
         kind: HelmRepository
         name: prometheus-community
