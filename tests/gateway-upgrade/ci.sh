@@ -56,7 +56,7 @@ until_true() { # tries command...: every 2 s
 flux_install() {
   # clusters/bretagne/flux-system without its sync (a GitRepository on the deploy key, and the root Kustomization).
   "$kubectl_bin" kustomize "$repo/clusters/bretagne/flux-system" \
-    | yq 'select((.kind == "GitRepository" or .kind == "Kustomization") and .metadata.name == "flux-system" | not)' \
+    | yq 'select(((.kind == "GitRepository" or .kind == "Kustomization") and .metadata.name == "flux-system") | not)' \
     > "$work/flux.yaml"
   # Twice: the first apply establishes the CRDs the rest of the file may need.
   k apply --server-side -f "$work/flux.yaml" >/dev/null 2>"$work/flux.txt" || k apply --server-side -f "$work/flux.yaml" >/dev/null
