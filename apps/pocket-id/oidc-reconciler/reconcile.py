@@ -12,6 +12,11 @@ secret bootstrapped by hand into its app's SOPS.
 MODE=dry-run (default): read-only, prints the plan, mutates nothing.
 MODE=enforce: applies the plan.
 
+Pocket-ID v3's API (tests/pocket-id-v3-upgrade runs it against the real image): the admin endpoints live under
+/api/admin, clients under /admin/clients (no `oidc`), lists are paged by 100 at most, and an update is a PATCH
+(JSON merge patch), so the fields this script does not manage keep their value. Against v2 every path is a 404:
+the first list fails and the run stops before any write.
+
 Exit 2 = fatal/refused, 1 = ran with API errors, 0 = clean.
 """
 import base64, json, os, ssl, sys, urllib.request, urllib.error
@@ -78,10 +83,17 @@ def b64(text): return base64.b64encode(text.encode()).decode()
 def unb64(text): return base64.b64decode(text or "").decode()
 
 def list_all(path):
-    st, body = api("GET", path + "?pagination[limit]=1000")
-    if st != 200:
-        die(f"GET {path} failed ({st}): {body}")
-    return body.get("data", []) if isinstance(body, dict) else (body or [])
+    # Every page, or nothing: a list cut short would make what it misses look absent, and absent is pruned.
+    items, page = [], 1
+    while True:
+        st, body = api("GET", f"{path}?pagination[limit]=100&pagination[page]={page}")
+        if st != 200 or not isinstance(body, dict) or not isinstance(body.get("data"), list):
+            die(f"GET {path} page {page} failed ({st}): {body}")
+        items += body["data"]
+        pages = (body.get("pagination") or {}).get("totalPages", 1)
+        if page >= pages:
+            return items
+        page += 1
 
 # ---- load spec (with a hard guard against an empty spec pruning everything) ----
 try:
@@ -99,14 +111,14 @@ log(f"=== OIDC reconciler | MODE={MODE} | {BASE} ===")
 log(f"spec: {len(want_groups)} group(s), {len(want_clients)} client(s)")
 
 # ---------------- GROUPS ----------------
-cur_groups = {g["name"]: g for g in list_all("/user-groups")}
+cur_groups = {g["name"]: g for g in list_all("/admin/user-groups")}
 gid = {name: g["id"] for name, g in cur_groups.items()}
 
 for name, g in want_groups.items():
     if name not in cur_groups:
         log(f"[group ] CREATE  {name}")
         if ENFORCE:
-            st, res = api("POST", "/user-groups",
+            st, res = api("POST", "/admin/user-groups",
                           {"name": name, "friendlyName": g.get("friendlyName", name)})
             if st in (200, 201) and res: gid[name] = res["id"]; changes += 1
             else: log(f"         ERROR create group {name}: {st} {res}"); errors += 1
@@ -115,12 +127,12 @@ for name, g in cur_groups.items():
     if name not in want_groups:
         log(f"[group ] PRUNE   {name}  (not in spec)")
         if ENFORCE:
-            st, res = api("DELETE", f"/user-groups/{g['id']}")
+            st, res = api("DELETE", f"/admin/user-groups/{g['id']}")
             if st in (200, 204): changes += 1
             else: log(f"         ERROR delete group {name}: {st} {res}"); errors += 1
 
 # ---------------- CLIENTS ----------------
-cur_clients = {c["name"]: c for c in list_all("/oidc/clients")}
+cur_clients = {c["name"]: c for c in list_all("/admin/clients")}
 
 def group_restricted(client):
     # Listing groups restricts to them. A client may also be restricted to none (`isGroupRestricted`
@@ -156,7 +168,7 @@ def ensure_secret(name, cid, where):
         held, held_id, held_client = unb64(data.get("client_secret")), unb64(data.get("secret_id")), unb64(data.get("client_id"))
     except Exception:
         held, held_id, held_client = "", "", ""
-    st, listed = api("GET", f"/oidc/clients/{cid}/secrets")
+    st, listed = api("GET", f"/admin/clients/{cid}/secrets")
     if st != 200 or not isinstance(listed, list):
         log(f"[secret] ERROR   {name}: cannot list its secrets ({st})"); errors += 1; return
     ids = [x["id"] for x in listed]
@@ -166,7 +178,7 @@ def ensure_secret(name, cid, where):
         log(f"[secret] MINT    {name} -> {shown}  ({reason})")
         if not ENFORCE:
             return
-        st, created = api("POST", f"/oidc/clients/{cid}/secrets", {})
+        st, created = api("POST", f"/admin/clients/{cid}/secrets", {})
         if st not in (200, 201) or not isinstance(created, dict) or not created.get("secret") or not created.get("id"):
             log(f"         ERROR mint secret {name}: {st}"); errors += 1; return
         current["data"] = {**data, "client_id": b64(cid), "client_secret": b64(created["secret"]), "secret_id": b64(created["id"])}
@@ -174,7 +186,7 @@ def ensure_secret(name, cid, where):
         if st != 200:
             # Unwritten, it would be a secret nobody holds: deleted again, the next run tries anew.
             log(f"         ERROR write {shown}: {st}; the new secret is deleted again")
-            api("DELETE", f"/oidc/clients/{cid}/secrets/{created['id']}")
+            api("DELETE", f"/admin/clients/{cid}/secrets/{created['id']}")
             errors += 1; return
         changes += 1
         keep = created["id"]
@@ -183,7 +195,7 @@ def ensure_secret(name, cid, where):
             continue
         log(f"[secret] DELETE  {name}  (a secret {shown} does not hold)")
         if ENFORCE:
-            st, res = api("DELETE", f"/oidc/clients/{cid}/secrets/{sid}")
+            st, res = api("DELETE", f"/admin/clients/{cid}/secrets/{sid}")
             if st in (200, 204): changes += 1
             else: log(f"         ERROR delete a secret of {name}: {st}"); errors += 1
 
@@ -213,7 +225,7 @@ for name, want in want_clients.items():
         if want.get("accessTokenDurationMinutes"):
             body["accessTokenDurationMinutes"] = want["accessTokenDurationMinutes"]
         if ENFORCE:
-            st, res = api("POST", "/oidc/clients", body)
+            st, res = api("POST", "/admin/clients", body)
             if st in (200, 201) and res:
                 cid = res["id"]; changes += 1
                 log(f"         created id={cid}" + ("" if want.get("secret") else f" — STORE its client_secret in {name}'s SOPS"))
@@ -227,10 +239,10 @@ for name, want in want_clients.items():
             log(f"[client] SKIP    {name}  (ERROR: id {cid} is not the spec's {want['id']}; nothing written)")
             errors += 1
             continue
-        st, detail = api("GET", f"/oidc/clients/{cid}")
+        st, detail = api("GET", f"/admin/clients/{cid}")
         if st != 200 or not detail:
             log(f"         ERROR get client {name}: {st} {detail}"); errors += 1; continue
-        # Only touch fields we manage; preserve the rest (logout URLs, reauth).
+        # Only touch fields we manage; the PATCH below leaves the rest as it is (logout URLs, reauth, notes, ...).
         drift = []
         if sorted(detail.get("callbackURLs", [])) != sorted(want.get("callbackURLs", [])):
             drift.append("callbackURLs")
@@ -245,19 +257,18 @@ for name, want in want_clients.items():
         if drift:
             log(f"[client] UPDATE  {name}  (drift: {', '.join(drift)})")
             if ENFORCE:
+                # A JSON merge patch of the managed fields only. A PUT replaces the whole client in v3: it would
+                # reset what the spec does not hold (notes, skipConsent, tokenSigningAlg, launchURL, disabled,
+                # claim mapping policy, refresh token lifetime, federated credentials) on every drift it corrects.
                 body = {
-                    "name": name,
                     "callbackURLs": want.get("callbackURLs", []),
-                    "logoutCallbackURLs": detail.get("logoutCallbackURLs", []),
                     "isPublic": want.get("isPublic", False),
                     "pkceEnabled": want.get("pkceEnabled", False),
-                    "requiresReauthentication": detail.get("requiresReauthentication", False),
-                    "isGroupRestricted": bool(want.get("allowedGroups")),
-                    # Pocket-ID resets an update without it to 60 minutes: the spec's, else the current one.
-                    "accessTokenDurationMinutes": want.get("accessTokenDurationMinutes") or detail.get("accessTokenDurationMinutes", 0),
+                    "isGroupRestricted": group_restricted(want),
                 }
-                body["isGroupRestricted"] = group_restricted(want)
-                st, res = api("PUT", f"/oidc/clients/{cid}", body)
+                if want.get("accessTokenDurationMinutes"):
+                    body["accessTokenDurationMinutes"] = want["accessTokenDurationMinutes"]
+                st, res = api("PATCH", f"/admin/clients/{cid}", body)
                 if st == 200: changes += 1
                 else: log(f"         ERROR update client {name}: {st} {res}"); errors += 1
 
@@ -271,7 +282,7 @@ for name, want in want_clients.items():
         shown = want.get("allowedGroups", [])
         log(f"[client] GROUPS  {name} -> {shown}  (was {len(cur_gids)} group(s))")
         if ENFORCE and cid:
-            st, res = api("PUT", f"/oidc/clients/{cid}/allowed-user-groups",
+            st, res = api("PUT", f"/admin/clients/{cid}/allowed-user-groups",
                           {"userGroupIds": want_gids})
             if st in (200, 204): changes += 1
             else: log(f"         ERROR set-groups {name}: {st} {res}"); errors += 1
@@ -283,7 +294,7 @@ for name, c in cur_clients.items():
     if name not in want_clients:
         log(f"[client] PRUNE   {name}  (not in spec)")
         if ENFORCE:
-            st, res = api("DELETE", f"/oidc/clients/{c['id']}")
+            st, res = api("DELETE", f"/admin/clients/{c['id']}")
             if st in (200, 204): changes += 1
             else: log(f"         ERROR delete client {name}: {st} {res}"); errors += 1
 

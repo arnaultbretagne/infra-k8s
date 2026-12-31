@@ -28,7 +28,9 @@ spec:
           type: RuntimeDefault    # required by PSS 'restricted' (was the only missing field)
       containers:
         - name: pocket-id
-          image: ghcr.io/pocket-id/pocket-id:v2.18.0
+          # v3 is distroless and runs as 65532 by default; the pod's securityContext keeps 1000:1000, which upstream
+          # supports ("set user: to keep your old user"): every path it writes is an emptyDir below, owned by fsGroup.
+          image: ghcr.io/pocket-id/pocket-id:v3.6.0
           ports:
             - containerPort: 1411
           securityContext:
@@ -47,6 +49,15 @@ spec:
             # feed NetworkPolicyDrops every night.
             - name: ANALYTICS_DISABLED
               value: "true"
+            # The same for the outbound fetches v3 added, which the egress policy would drop on every attempt: the
+            # latest-version lookup on GitHub, and the FIDO metadata blobs (11 MB + 5.5 MB, hourly, decoded in this
+            # 256Mi pod) that only name passkeys and verify attestation, which this install does not require.
+            - name: VERSION_CHECK_DISABLED
+              value: "true"
+            - name: FIDO_MDS_URL
+              value: disabled
+            - name: FIDO_CMDS_URL
+              value: disabled
             - name: DB_CONNECTION_STRING
               valueFrom:
                 secretKeyRef:
@@ -57,35 +68,51 @@ spec:
                 secretKeyRef:
                   name: pocket-id-secrets
                   key: ENCRYPTION_KEY
+          # 64Mi -> 96Mi / 128Mi -> 256Mi: v2 idled at ~54Mi; v3's first start holds the upgrade tool in memory
+          # (9.7 MB gzipped, 26 MB unpacked) and runs it as a child of this container, both charged to this limit.
+          # tests/pocket-id-v3-upgrade measures the peak of that start under this very limit.
           resources:
             requests:
               cpu: 50m
-              memory: 64Mi
+              memory: 96Mi
             limits:
-              memory: 128Mi
-          startupProbe:
-            httpGet:
-              path: /health
-              port: 1411
-            failureThreshold: 10
-            periodSeconds: 3
+              memory: 256Mi
+          # v2 had no health route: /health answered the SPA's index (200 whatever the state). v3 has two:
+          # /livez answers 204 as soon as the process listens, also during the database upgrade of the first start,
+          # which must never be killed halfway; /healthz answers 503 ("Pocket ID is starting") until the database
+          # is upgraded and every service runs, then 204. No startupProbe: liveness on /livez is already safe during a
+          # long start, and a start that hangs stays unready, which the blackbox probe of id.bretagne.dev reports.
           livenessProbe:
             httpGet:
-              path: /health
+              path: /livez
               port: 1411
             periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
           readinessProbe:
             httpGet:
-              path: /health
+              path: /healthz
               port: 1411
-            periodSeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 3
           volumeMounts:
             - name: data
               mountPath: /app/data
+            # v3's cache folder (CACHE_PATH, default /app/cache): GeoLite database and rendered default pictures,
+            # regenerable, no backup. Writable here because the root filesystem is not.
+            - name: cache
+              mountPath: /app/cache
+            # The upgrade tool of the first start is written and run from here (then from /app/cache): an emptyDir,
+            # not noexec.
             - name: tmp
               mountPath: /tmp
       volumes:
         - name: data
           emptyDir: {}
+        - name: cache
+          emptyDir:
+            sizeLimit: 256Mi
         - name: tmp
-          emptyDir: {}
+          emptyDir:
+            sizeLimit: 256Mi

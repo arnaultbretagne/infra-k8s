@@ -1,0 +1,15 @@
+{
+  "name": "pocket-id-v3-upgrade",
+  "private": true,
+  "type": "module",
+  "description": "Pocket-ID v2.18.0 upgraded to the image apps/pocket-id/deployment.yaml pins, for real, then the OIDC reconciler against it (README.md).",
+  "scripts": {
+    "test": "node --test --test-timeout=1200000 upgrade.test.mjs"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "yaml": "2.9.1"
+  }
+}
