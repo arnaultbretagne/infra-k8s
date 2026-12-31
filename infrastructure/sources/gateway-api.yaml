@@ -6,5 +6,9 @@ metadata:
 spec:
   interval: 24h
   url: https://github.com/kubernetes-sigs/gateway-api
+  # v1.7 is what Traefik Proxy v3.8 (chart 43, infrastructure/gateway/release.yaml) requires. Its CRDs ship the
+  # safe-upgrades ValidatingAdmissionPolicy, which refuses any CRD bundle older than v1.7.0: going back to an
+  # older tag means merging it, waiting for this source to hold it, and only then deleting that policy and its
+  # binding, or infrastructure-crds stays stopped on the CRDs (tests/gateway-upgrade/README.md, "Rollback").
   ref:
-    tag: v1.6.3
+    tag: v1.7.1

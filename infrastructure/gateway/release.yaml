@@ -8,7 +8,9 @@ spec:
   chart:
     spec:
       chart: traefik
-      version: "41.6.1"
+      # Chart 43 runs Traefik Proxy v3.8, which requires the Gateway API v1.7 CRDs
+      # (infrastructure/sources/gateway-api.yaml): the two move together, tests/gateway-upgrade proves it.
+      version: "43.4.0"
       sourceRef:
         kind: HelmRepository
         name: traefik
