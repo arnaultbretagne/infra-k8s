@@ -6,6 +6,9 @@
 # the upgrade (from.env -> the branch), and the rollback pull request once from.env has caught up (the branch ->
 # from.env). Each runs the versions in the orders Flux can apply them, and back.
 set -euo pipefail
+# Any exit errexit forces says where, rather than ending the run silently.
+set -o errtrace
+trap 'echo "✖ stopped at line $LINENO: $BASH_COMMAND (exit $?)"' ERR
 
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
@@ -81,7 +84,7 @@ guard() { # the safe-upgrades policy and its binding: "<policy bundle> <binding 
 }
 floor() { # the oldest bundle the active policy admits, from its own message ("... before v1.7.0 is prohibited")
   k get validatingadmissionpolicy safe-upgrades.gateway.networking.k8s.io -o json 2>/dev/null \
-    | jq -r '[.spec.validations[].message | capture("before (?<v>v[0-9]+\\.[0-9]+\\.[0-9]+)") | .v][0] // empty'
+    | jq -r '[.spec.validations[].message | capture("before (?<v>v[0-9]+\\.[0-9]+\\.[0-9]+)") | .v][0] // empty' || true
 }
 older() { [ "$1" != "$2" ] && [ "$(printf '%s\n' "$1" "$2" | sort -V | head -n 1)" = "$1" ]; } # $1 < $2
 
@@ -101,7 +104,7 @@ crds_to() { # phase tag
     if until_true 90 ks_at "$tag" False && ks | jq -r '.status.conditions[] | select(.type == "Ready") | .message' | grep -q 'safe-upgrades.gateway.networking.k8s.io'; then
       ok "$phase: infrastructure-crds refused $tag by safe-upgrades (floor $lowest), the source already at $tag"
     else
-      ko "$phase: infrastructure-crds not refused on $tag under a floor of $lowest"; ks | jq '.status.conditions'
+      ko "$phase: infrastructure-crds not refused on $tag under a floor of $lowest"; ks | jq '.status.conditions' || true
     fi
     k delete validatingadmissionpolicybinding safe-upgrades.gateway.networking.k8s.io >/dev/null
     k delete validatingadmissionpolicy safe-upgrades.gateway.networking.k8s.io >/dev/null
@@ -110,7 +113,7 @@ crds_to() { # phase tag
   if until_true 120 ks_at "$tag" True; then
     ok "$phase: infrastructure-crds Ready at $tag ($(ks | jq -r '.status.lastAppliedRevision'))"
   else
-    ko "$phase: infrastructure-crds not Ready at $tag"; ks | jq '.status'
+    ko "$phase: infrastructure-crds not Ready at $tag"; ks | jq '.status' || true
   fi
   [ "$(bundle)" = "$tag" ] && ok "$phase: CRDs at $tag" || ko "$phase: CRDs at $(bundle), not $tag"
   [ "$(guard)" = "$tag $tag" ] && ok "$phase: safe-upgrades policy and binding at $tag" || ko "$phase: safe-upgrades policy and binding: $(guard)"
@@ -130,7 +133,7 @@ traefik_to() { # phase version
   if until_true 180 hr_at "$version"; then
     ok "$phase: HelmRelease traefik Ready, $version deployed, $(hr | jq -r '"\(.status.installFailures // 0) install and \(.status.upgradeFailures // 0) upgrade failures"')"
   else
-    ko "$phase: HelmRelease traefik not Ready at $version"; hr | jq '.status'
+    ko "$phase: HelmRelease traefik not Ready at $version"; hr | jq '.status' || true
   fi
   k -n traefik rollout status deploy/traefik --timeout 3m >/dev/null
 }
@@ -248,7 +251,7 @@ serves() { # phase
   local phase=$1 refused
   until_true 30 programmed || true
   programmed && ok "$phase: Gateway bretagne-gateway Programmed, $(k -n traefik get gateway bretagne-gateway -o json | jq '.status.listeners | length') listeners" \
-    || { ko "$phase: Gateway bretagne-gateway not Programmed"; k -n traefik get gateway bretagne-gateway -o json | jq '.status'; }
+    || { ko "$phase: Gateway bretagne-gateway not Programmed"; k -n traefik get gateway bretagne-gateway -o json | jq '.status' || true; }
   until_true 30 routes_settled || true
   [ "$(route_condition demo echo)" = True/Accepted ] && ok "$phase: HTTPRoute demo/echo Accepted" || ko "$phase: HTTPRoute demo/echo $(route_condition demo echo)"
   refused=$(route_condition demo claims-obsidian)
