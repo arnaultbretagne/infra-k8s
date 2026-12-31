@@ -76,9 +76,10 @@ it with the built-in **LG webOS TV** integration over the SSAP WebSocket, `wss:/
 
 - **Router (not in this repo):** VLAN 20 `10.10.20.10` → `10.10.30.110` TCP `3001` (in place since
   2026-10-03). The pod has no SSDP path to VLAN 30, so the TV is never auto-discovered.
-- **Port 3000 must be refused, not dropped.** aiowebostv tries plain `ws://:3000` first and falls
-  back to `wss://:3001` only on a refusal; a silent drop outlasts its 2 s connect timeout and the
-  flow fails with "cannot connect" and no prompt on the TV. So the network policy lets `:3000` out,
+- **Port 3000 must be refused, not dropped.** aiowebostv before 2.0 (HA before 2026.12) tried plain
+  `ws://:3000` first and fell back to `wss://:3001` only on a refusal; 2.x (HA 2026.12) tries
+  `wss://:3001` first and falls back to `ws://:3000`. A silent drop outlasts the 2 s connect timeout
+  and the flow fails with "cannot connect" and no prompt on the TV. So the network policy lets `:3000` out,
   and the router answers it with a reset. Keep the router refusing `:3000` (plain text).
 - **The router's "host unreachable" must come back too.** When the TV is off, each reconnect to
   `:3001` is answered by an ICMP destination-unreachable from the VLAN 30 gateway `10.10.30.1`, not

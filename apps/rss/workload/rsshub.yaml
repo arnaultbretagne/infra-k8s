@@ -32,7 +32,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: rsshub
-          image: diygod/rsshub:2026-10-07
+          image: diygod/rsshub:2026-12-31@sha256:7c1d44af1bd7ba8c039544c222ddec23788ba09c4a9d7151ff6d428a474c2e18
           command: [dumb-init, --, node, dist/index.mjs]
           securityContext:
             allowPrivilegeEscalation: false

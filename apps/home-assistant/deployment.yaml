@@ -26,7 +26,7 @@ spec:
         # Same image as the app (python + pip + the exact interpreter the deps must match).
         # Runs as root like the app — the /config PVC is root-owned, so no chown dance needed.
         - name: provision
-          image: ghcr.io/home-assistant/home-assistant:2026.10.0
+          image: ghcr.io/home-assistant/home-assistant:2026.12.4
           command: ["python3", "/etc/home-assistant/provision.py"]
           env:
             # hass-oidc-auth: bump BOTH together (tag + sha256 of
@@ -39,9 +39,9 @@ spec:
             # kiosk-mode frontend module: bump BOTH together (release + sha256 of
             # https://github.com/NemesisRE/kiosk-mode/releases/download/v<ver>/kiosk-mode.js).
             - name: KIOSK_MODE_VERSION
-              value: "14.2.1"
+              value: "16.1.0"
             - name: KIOSK_MODE_SHA256
-              value: "c0a6f2cb19dbf400bb149b4cfdf7e510a9fcb2bf721beedac1b9a30cbd14c543"
+              value: "1bc41191479adee74946011af13297e6819cc4701fab76f918472e1106708a08"
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -68,7 +68,7 @@ spec:
         # Native sidecar (restartPolicy: Always): completes first-run onboarding via localhost the
         # moment HA answers, then idles at ~1MB. See onboard.py in configmap.yaml for why.
         - name: onboard
-          image: ghcr.io/home-assistant/home-assistant:2026.10.0
+          image: ghcr.io/home-assistant/home-assistant:2026.12.4
           restartPolicy: Always
           command: ["python3", "/etc/home-assistant/onboard.py"]
           env:
@@ -99,7 +99,7 @@ spec:
               readOnly: true
       containers:
         - name: home-assistant
-          image: ghcr.io/home-assistant/home-assistant:2026.10.0
+          image: ghcr.io/home-assistant/home-assistant:2026.12.4
           ports:
             - containerPort: 8123
           env:

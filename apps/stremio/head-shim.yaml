@@ -5,8 +5,9 @@
  #   AIOStreams v2 blocks HTTP HEAD on the whole /api/v1/debrid router
  #   (explicit middleware in packages/server/src/routes/api/debrid.ts,
  #   "block HEAD requests" -> 405). Verified present in v2.26.0, v2.35.0,
- #   v2.35.9 (2026-10-07: HEAD on the playback route still answers 405) and
- #   v2.39.2 (2026-12-17: the same middleware, debrid.ts L40-42 at the tag).
+ #   v2.35.9 (2026-10-07: HEAD on the playback route still answers 405),
+ #   v2.39.2 (2026-12-17) and v2.39.4 (2026-12-31: the same middleware,
+ #   debrid.ts L40-42 at the tag, byte-identical to v2.39.2).
  #   Stremio's streaming engine (server.js v4.21.x, dl.strem.io) probes every
  #   stream URL with `fetch(url, {method: "HEAD"})` and ABORTS playback when
  #   the response is not ok ("Failed to fetch Media URL"). Result: streams are
@@ -89,7 +90,7 @@ data:
         }
 
         # Long-lived WebSockets: the Jellyfin session socket and the watch
-        # party relay (the app's own SOCKET_PATH / PATH regexes, v2.39.2).
+        # party relay (the app's own SOCKET_PATH / PATH regexes, v2.39.4).
         # Regex locations win over the "/" prefix; they never match the
         # playback route, so the HEAD->GET rewrite stays scoped to it.
         location ~* ^/jellyfin(?:/[^/]+/[^/]+)?(?:/(?:emby|mediabrowser))?/(?:socket|websocket)$ {
