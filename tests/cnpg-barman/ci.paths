@@ -1,0 +1,6 @@
+# What ci.sh installs: the CNPG operator and Barman Cloud plugin pins with their values, the cert-manager
+# that issues the plugin's mTLS certificates, and their chart sources.
+infrastructure/controllers/cloudnativepg/*
+infrastructure/controllers/cert-manager/*
+infrastructure/sources/cloudnativepg.yaml
+infrastructure/sources/cert-manager.yaml

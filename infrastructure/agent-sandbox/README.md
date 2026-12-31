@@ -1,6 +1,6 @@
 # Agent Sandbox
 
-[Kubernetes SIGs Agent Sandbox v1.0.3](https://github.com/kubernetes-sigs/agent-sandbox/releases/tag/v1.0.3),
+[Kubernetes SIGs Agent Sandbox v1.0.15](https://github.com/kubernetes-sigs/agent-sandbox/releases/tag/v1.0.15),
 including SandboxClaim, SandboxTemplate and SandboxWarmPool extensions. Flux
 reconciles it independently as `agent-sandbox` from the versioned upstream release
 manifest. Local patches add restricted PSA, non-root/read-only execution, resource

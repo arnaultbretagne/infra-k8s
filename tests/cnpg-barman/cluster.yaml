@@ -1,0 +1,26 @@
+# Shaped as the cluster's databases (apps/pocket-id/cluster.yaml): one instance, the same image, WAL archived
+# and backed up through the plugin with the same compression. Only the object store differs.
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata: {name: store}
+spec:
+  configuration:
+    destinationPath: s3://backups/
+    endpointURL: http://s3:9000
+    s3Credentials:
+      accessKeyId: {name: s3, key: ACCESS_KEY_ID}
+      secretAccessKey: {name: s3, key: ACCESS_SECRET_KEY}
+    wal: {compression: zstd}
+    data: {compression: gzip}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata: {name: pg}
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:17.4
+  storage: {size: 1Gi}
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters: {barmanObjectName: store, serverName: pg}
