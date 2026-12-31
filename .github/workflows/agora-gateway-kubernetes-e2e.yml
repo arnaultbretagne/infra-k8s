@@ -149,7 +149,7 @@ jobs:
         if: always()
         run: docker exec kind-control-plane cat /var/log/kubernetes/audit.log > "$RUNNER_TEMP/audit.log" || true
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: kind-audit-log
