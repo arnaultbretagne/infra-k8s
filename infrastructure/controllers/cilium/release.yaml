@@ -8,7 +8,7 @@ spec:
   chart:
     spec:
       chart: cilium
-      version: "1.20.2"
+      version: "1.20.6"
       sourceRef:
         kind: HelmRepository
         name: cilium
@@ -94,6 +94,9 @@ spec:
       limits:
         memory: 1Gi
     envoy:
+      # xdsMode left unset on purpose: since chart 1.20.3 an unset value means the agent's own default,
+      # the legacy "split" xDS mode (cilium#48548: ADS regenerated the whole snapshot on every identity
+      # change). Chart 1.20.2 rendered "ads". No policy here sends traffic through Envoy L7.
       resources:
         requests:
           cpu: 10m

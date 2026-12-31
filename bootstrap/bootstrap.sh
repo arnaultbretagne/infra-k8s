@@ -747,7 +747,7 @@ else
   # a rebuilt node identical to the live one.
   helm install cilium cilium/cilium \
     --namespace kube-system \
-    --version 1.20.2 \
+    --version 1.20.6 \
     --set kubeProxyReplacement=false \
     --set operator.replicas=1 \
     --set k8sServiceHost=localhost \
