@@ -112,7 +112,7 @@
     },
     {
       "customType": "regex",
-      "description": "agent-sandbox controller + CRDs, pulled by kustomize from the release asset URL (no manager reads a releases/download URL). A bump is live once Flux reconciles infrastructure/agent-sandbox: it replaces the controller and its CRDs (CRDs are prune-disabled, so a rollback by revert leaves the newer CRD schema in place).",
+      "description": "agent-sandbox controller + CRDs, pulled by kustomize from the release asset URL (no manager reads a releases/download URL). A bump is live once Flux reconciles infrastructure/agent-sandbox: it replaces the controller and re-applies its CRDs. A revert makes Flux re-apply the older CRD definitions: their schema changes back, and the API server rejects the apply if the older CRD drops a version still listed in status.storedVersions. Check the CRD diff between releases before merging a bump. The CRDs' prune: disabled annotation only keeps Flux from deleting them.",
       "managerFilePatterns": ["/^infrastructure/agent-sandbox/kustomization\\.yaml$/"],
       "matchStrings": ["https://github\\.com/kubernetes-sigs/agent-sandbox/releases/download/(?<currentValue>v[0-9]+\\.[0-9]+\\.[0-9]+)/"],
       "datasourceTemplate": "github-releases",
