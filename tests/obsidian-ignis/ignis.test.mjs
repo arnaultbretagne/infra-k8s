@@ -16,7 +16,7 @@ import { parse, parseAllDocuments } from 'yaml'
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const KUBECTL = process.env.KUBECTL || 'kubectl'
 const HOST = 'obsidian.bretagne.dev'
-const IMAGE = 'nobbe/ignis:0.9.0'
+const IMAGE = 'nobbe/ignis:0.9.2'
 
 const build = dir => parseAllDocuments(execFileSync(KUBECTL, ['kustomize', join(REPO, dir)], { encoding: 'utf8' }))
   .map(d => d.toJS()).filter(Boolean)
@@ -37,7 +37,7 @@ const init = pod(ignis).initContainers.find(c => c.name === 'obsidian')
 const gate = find(prod, 'Deployment', 'ignis-oauth2-proxy')
 
 describe('the Deployment ignis and the vault (criterion 1)', () => {
-  it('runs nobbe/ignis:0.9.0 in every container', () => {
+  it('runs nobbe/ignis:0.9.2 in every container', () => {
     for (const c of containers(ignis)) assert.equal(c.image, IMAGE, c.name)
   })
 

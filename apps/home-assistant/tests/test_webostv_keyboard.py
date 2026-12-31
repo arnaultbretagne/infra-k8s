@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from homeassistant.const import EVENT_CALL_SERVICE, STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant
@@ -68,6 +68,12 @@ class FakeTv:
         for callback in list(self.state_callbacks):
             await callback({})
 
+    def clear_state_update_callbacks(self):
+        self.state_callbacks.clear()
+
+    async def disconnect(self):
+        await self.drop()
+
     async def keyboard(self, **payload):
         await self.subscriptions[SUBSCRIBE](payload)
 
@@ -88,14 +94,15 @@ async def tvs(hass: HomeAssistant):
         config_entry=entry, original_name="TV",
     )
 
+    # Return None: since 2026.11 a core integration's setup/unload returning True is a RuntimeError.
     async def setup_entry(hass, entry):
         clients.append(FakeTv())
         entry.runtime_data = SimpleNamespace(client=clients[-1])
-        return True
 
     async def unload_entry(hass, entry):
-        return True
+        return None
 
+    hass.config.components.add("ssdp")  # webostv depends on ssdp since 2026.12: no real SSDP sockets
     with (
         patch("homeassistant.components.webostv.async_setup_entry", setup_entry),
         patch("homeassistant.components.webostv.async_unload_entry", unload_entry),

@@ -33,7 +33,7 @@ spec:
       containers:
         - name: t3
           # glibc (the T3 runtime refuses musl), with git, openssh-client, curl and procps.
-          image: node:24.24.0-bookworm
+          image: node:26.15.1-bookworm
           command: ["/bin/bash", "/etc/eval-t3code/bootstrap.sh"]
           ports:
             - name: http

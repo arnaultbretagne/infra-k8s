@@ -31,7 +31,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: paseo
-          image: ghcr.io/getpaseo/paseo:0.22.4
+          image: ghcr.io/getpaseo/paseo:0.23.2
           # tini stays PID 1 (reaps the agents' children), as in the image's ENTRYPOINT.
           command: ["/usr/bin/tini", "--", "/bin/bash", "/etc/paseo-bootstrap/bootstrap.sh"]
           ports:
@@ -50,14 +50,18 @@ spec:
             # The WebSocket also checks Origin == https://<Host>, so a cross-site page cannot drive it.
             - name: PASEO_HOSTNAMES
               value: paseo.bretagne.dev
-            # TEMPORARY (v0.22.4): the native apps cannot cross oauth2-proxy's cookie gate, and
-            # per-device invitations (`paseo access`) only ship in v0.22.5. Until then the relay
-            # (relay.paseo.sh:443, Noise-NK end-to-end encrypted, outbound only — the CNP already
-            # allows world:443) is a second way in, around oauth2-proxy, so the daemon password
-            # below gates it: every session hello (relay or direct, web UI included) must carry it.
-            # /api/health stays bearer-free (the probes). Pinned by the env, not toggleable from the UI.
-            # On v0.22.5: `paseo access require-relay-invites`, then drop PASEO_PASSWORD and
-            # paseo.secrets.yaml (and the vault note "Agent/Paseo - Accès relay temporaire").
+            # TEMPORARY: the native apps cannot cross oauth2-proxy's cookie gate, and per-device
+            # invitations (`paseo access`) only shipped in v0.23.0 (there was no v0.22.5). Until they
+            # are set up, the relay (relay.paseo.sh:443, Noise-NK end-to-end encrypted, outbound only —
+            # the CNP already allows world:443) is a second way in, around oauth2-proxy, so the daemon
+            # password below gates it: every session hello (relay or direct, web UI included) must
+            # carry it. /api/health stays bearer-free (the probes). Pinned by the env: since v0.23.0 the
+            # app and CLI can toggle the relay live (daemon.relay.set), but an env-set
+            # PASEO_RELAY_ENABLED locks it ("lockedBy: launch", relay-control.ts at v0.23.2).
+            # To retire the gate (needs exec, a separate change): pair each device with
+            # `paseo access`, then `paseo access require-relay-invites` (one-way), then drop
+            # PASEO_PASSWORD and paseo.secrets.yaml (and the vault note "Agent/Paseo - Accès relay
+            # temporaire"). A rollback below v0.23.0 after that must bring the password back with it.
             - name: PASEO_RELAY_ENABLED
               value: "true"
             - name: PASEO_PASSWORD

@@ -46,5 +46,5 @@ mutation.
 ```bash
 cd tests/obsidian-vault-backup && npm ci
 npm test                                 # docker, kubectl on PATH (or KUBECTL=)
-RUNNER=local npm test                    # sh and rclone 1.75.1 on PATH
+RUNNER=local npm test                    # sh and rclone 1.76.1 on PATH
 ```

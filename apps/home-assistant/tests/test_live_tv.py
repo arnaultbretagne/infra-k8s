@@ -11,7 +11,7 @@ import os
 
 import pytest
 import pytest_socket
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_OFF

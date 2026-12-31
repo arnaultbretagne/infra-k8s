@@ -62,10 +62,11 @@ spec:
       toPorts:
         - ports: [{ port: "6638", protocol: TCP }]
     # -> LG webOS TV (VLAN 30), the webostv integration's SSAP WebSocket over TLS (:3001). :3000 is
-    #    here only so its refusal comes back: aiowebostv tries ws://:3000 first and falls back to
-    #    wss://:3001 on a refused connection, but a silent drop here outlasts its 2 s connect timeout
-    #    and the whole connect fails ("cannot connect", no prompt on the TV). The router refuses
-    #    :3000 (RST), so the traffic stays TLS. The TV's SSH (:22) is never reachable from the pod.
+    #    here only so its refusal comes back: aiowebostv < 2 (HA < 2026.12) tried ws://:3000 first and
+    #    fell back to wss://:3001 on a refused connection; 2.x (HA 2026.12) tries wss://:3001 first and
+    #    falls back to ws://:3000. Either way a silent drop on the other port outlasts the 2 s connect
+    #    timeout and the whole connect fails ("cannot connect", no prompt on the TV). The router
+    #    refuses :3000 (RST), so the traffic stays TLS. The TV's SSH (:22) is never reachable from the pod.
     #    UDP 9 carries the Wake-on-LAN magic packet, sent unicast to the TV's IP (a broadcast cannot
     #    leave VLAN 20); the router keeps a permanent ARP entry so it reaches the sleeping NIC.
     - toCIDR:

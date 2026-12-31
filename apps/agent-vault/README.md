@@ -1,8 +1,8 @@
 # Agent Vault
 
-Standalone [Infisical Agent Vault](https://github.com/Infisical/agent-vault/tree/v0.39.3),
+Standalone [Infisical Agent Vault](https://github.com/Infisical/agent-vault/tree/v0.40.2),
 not the Infisical platform or its Agent Proxy. A config-only app (docs/hosting-an-app.md
-§1), reconciled with the rest of the `apps` layer. Version 0.39.3, multi-architecture
+§1), reconciled with the rest of the `apps` layer. Version 0.40.2, multi-architecture
 image pinned by digest.
 
 ## Access and first start
