@@ -1,0 +1,10 @@
+# The kube-prometheus-stack values that run before the change under test and differ from the branch's, layered over
+# them (helm -f, later file wins, lists replaced) for the from and rollback phases. Moved by hand once the upgrade is
+# live, with from.env: `{}` when the branch did not change the values.
+#
+# kube-prometheus-stack 92.1.0 (node-exporter chart 4.x) has no defaultArgs: its filesystem filters were restated here.
+prometheus-node-exporter:
+  extraArgs:
+    - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run/containerd/.+|var/lib/docker/.+|var/lib/kubelet/.+)($|/)
+    - --collector.filesystem.fs-types-exclude=^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|selinuxfs|squashfs|sysfs|tracefs|erofs)$
+    - --collector.textfile.directory=/host/root/var/lib/node_exporter/textfile
