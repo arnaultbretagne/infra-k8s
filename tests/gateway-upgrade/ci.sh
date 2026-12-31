@@ -290,7 +290,7 @@ probe_stop() { # phase
         (bad ? " (" substr(c, 2) ")" : ""), (worst ? sprintf(", longest outage %d requests, %.1f s", worst, wto - wfrom) : "") }' "$work/probe.txt"
 }
 
-# Traefik's own log, in the format the values give it (log.format unset: "common", "<time> <LVL> <message>"; json
+# Traefik's own log, in the format the values give it (log.format unset: "common", "<time> <LVL> <message>", colored; json
 # also understood). Fails when the log cannot be read or holds no line in a known format, and checks first that the
 # detector finds an error in this very format: one of the log's own lines, its level rewritten to ERR.
 error_lines() { grep -E '^[^ ]+ (ERR|FTL|PNC) |"level":"(error|fatal|panic)"' || true; }
@@ -301,7 +301,8 @@ log_errors() { # phase
   [ "$restarts" = 0 ] && ok "$phase: Traefik never restarted" || ko "$phase: Traefik restarted $restarts times"
   : > "$work/traefik.log"
   for pod in $(jq -r '.items[] | select(.metadata.deletionTimestamp == null) | .metadata.name' <<<"$pods"); do
-    if ! k -n traefik logs "$pod" --tail=-1 >> "$work/traefik.log" 2>"$work/logs.err"; then
+    # Colored, as Traefik writes it without log.noColor: the ANSI sequences dropped before the format is read.
+    if ! k -n traefik logs "$pod" --tail=-1 2>"$work/logs.err" | sed -E 's/\x1b\[[0-9;]*m//g' >> "$work/traefik.log"; then
       ko "$phase: Traefik's log unreadable ($pod): $(cat "$work/logs.err")"; return
     fi
   done

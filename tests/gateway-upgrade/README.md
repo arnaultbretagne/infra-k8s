@@ -48,8 +48,8 @@ policy's floor.
 - a listener with no route answering `404`;
 - Traefik never restarted, and no `ERR`/`FTL`/`PNC` line in its log.
 
-The log check reads Traefik's log in the format the values give it (`common`, as `log.format` is unset; `json` is
-also understood). It fails when the log cannot be read or holds no line in that format. It first proves it detects
+The log check reads Traefik's log in the format the values give it: `common`, as `log.format` is unset, and coloured,
+as `log.noColor` is unset, so the ANSI sequences are dropped first (`json` is also understood). It fails when the log cannot be read or holds no line in that format. It first proves it detects
 an error in that very format, on one of the log's own lines with its level rewritten to `ERR`.
 
 **During each transition**, a request goes through the edge every 200 ms. The test reports how many were not `200`,
