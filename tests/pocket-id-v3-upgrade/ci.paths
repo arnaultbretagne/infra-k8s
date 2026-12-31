@@ -1,0 +1,2 @@
+# Pocket-ID itself (the image, its env, user, mounts, memory limit) and the OIDC reconciler, its spec and its script.
+apps/pocket-id/*
