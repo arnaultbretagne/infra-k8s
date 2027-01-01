@@ -23,7 +23,7 @@ env:
 
 jobs:
   pick:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
       tests: ${{ steps.pick.outputs.tests }}
@@ -98,7 +98,7 @@ jobs:
     needs: pick
     if: needs.pick.outputs.tests != '[]'
     name: ${{ matrix.test }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
