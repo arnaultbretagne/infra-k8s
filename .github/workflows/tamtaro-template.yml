@@ -33,7 +33,7 @@ jobs:
 
       - uses: actions/setup-node@v5
         with:
-          node-version: 24
+          node-version: 26
 
       - name: Regenerate
         run: node apps/stremio/templates/tamtaro-fr/generate.mjs
